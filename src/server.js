@@ -1,7 +1,9 @@
 'use strict';
 
 const path = require('path');
+const explicitPort = process.env.PORT || process.env.APP_PORT;
 require('dotenv').config();
+const localPort = process.env.PORT || process.env.APP_PORT;
 require('dotenv').config({ path: path.resolve(__dirname, '..', '..', 'RosWebApps', '.env') });
 
 if (!process.env.NLS_LANG) {
@@ -35,7 +37,7 @@ async function start() {
   }
 
   const app = createApp({ skipConfigInit: true });
-  const port = Number(process.env.PORT || process.env.APP_PORT || cfg.appPort || 3030);
+  const port = Number(explicitPort || localPort || cfg.appPort || 3030);
   const host = cfg.appHost || '0.0.0.0';
 
   const server = app.listen(port, host, () => {

@@ -3,6 +3,7 @@ setlocal
 title ROS Web Sifranti (DEV :3030)
 cd /d "%~dp0"
 set "NLS_LANG=SLOVENIAN_SLOVENIA.EE8MSWIN1250"
+set "PORT=3030"
 
 echo ========================================================
 echo   ROS Web Sifranti (DEV)

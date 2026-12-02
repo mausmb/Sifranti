@@ -22,14 +22,15 @@ const SHARED_ENHANCED = SHARED_SIFRANTI_DEFINITIONS.map((def) => {
     return {
       ...def,
       category: 'artikli',
-      subtitle: 'Pregled in izbor artiklov NIVO4 (za posebna pravila vnosa uporabi modul NIVO4 Vnos)',
+      subtitle: 'Pregled, dodajanje in urejanje artiklov NIVO4 (prek kompleksnega modula FormNivo4Novo)',
       allowCreate: false,
       allowEdit: false,
+      createUrl: '/moduli/nivo4/vnos',
       rowActions: [
         {
-          label: '⚙️ Kompleksni vnos NIVO4',
+          label: '✏️ Uredi',
           hrefTemplate: '/moduli/nivo4/vnos/{NIVO4_ID}',
-          title: 'Odpri ločen modul za urejanje NIVO4 s posebnimi pravili'
+          title: 'Odpri kompleksni vnos/urejanje NIVO4 s posebnimi pravili'
         }
       ]
     };
@@ -722,6 +723,12 @@ const ALL_SIFRANTI_DEFINITIONS = [
   ...CRM_SIFRANTI
 ];
 
+function getSifrantBySlug(slug) {
+  const target = String(slug || '').trim().toLowerCase();
+  if (!target) return null;
+  return ALL_SIFRANTI_DEFINITIONS.find((d) => String(d.slug || '').trim().toLowerCase() === target) || null;
+}
+
 function getSifrantiByCategory(filterCategoryId = '') {
   const target = String(filterCategoryId || '').trim().toLowerCase();
   return SIFRANTI_CATEGORIES
@@ -740,6 +747,7 @@ function findSifrantByTable(tableName) {
 module.exports = {
   SIFRANTI_CATEGORIES,
   ALL_SIFRANTI_DEFINITIONS,
+  getSifrantBySlug,
   getSifrantiByCategory,
   findSifrantByTable
 };

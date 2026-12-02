@@ -1,7 +1,18 @@
-<div class="max-w-6xl mx-auto px-4 py-4">
+<%
+  const locks = (typeof hierarchyLocks !== 'undefined' && hierarchyLocks)
+    ? hierarchyLocks
+    : { lockNivo1: isEdit, lockNivo2: isEdit, lockNivo3: isEdit, lockNivo4: isEdit };
+  const canEditNivo4Id = !locks.lockNivo4;
+  const canEditNivo3 = !locks.lockNivo3;
+  const canEditNivo2 = !locks.lockNivo2;
+  const canEditNivo1 = !locks.lockNivo1;
+  const lockTx = isEdit && hasTransactions;
+  const lockRecAkc = lockTx || (!isAdmin && !rules.nivo4RecepturaNull && rules.modelKrka && rules.nivo4Receptura);
+%>
+<div class="max-w-7xl mx-auto px-4 py-4">
   <div class="mb-3">
     <h1 class="text-xl font-bold text-slate-800">
-      ⚙️ NIVO4 — Kompleksni vnos in posebna pravila
+      ⚙️ NIVO4 — Kompleksni vnos (po vzoru <code>FormNivo4Novo</code>)
       <% if (isEdit) { %>
         <span class="text-blue-700 font-mono text-base">[<%= article.NIVO4_ID %>]</span>
       <% } else { %>
@@ -9,11 +20,11 @@
       <% } %>
     </h1>
     <p class="text-xs text-slate-500">
-      Namenski modul za vnos in urejanje artiklov <code>NIVO4</code> z ločenimi poslovnimi pravili (ločeno od pregleda/izbora <code>/sifranti/nivo4</code>).
+      Najprej izberite <strong>NIVO3</strong> (vnos šifre ali izbor iz seznama) za samodejno kaskadno polnjenje NIVO2, NIVO1, tarif, kontov, EM in predlog <code>NIVO4_ID</code> glede na <code>SIFRANTIINI</code>.
     </p>
   </div>
 
-  <!-- Orodna vrstica LEVO ZGORAJ (SKILLS.md standard) -->
+  <!-- Orodna vrstica LEVO ZGORAJ -->
   <div class="flex flex-wrap items-center justify-start gap-2 mb-4 pb-3 border-b border-slate-200 sticky top-0 bg-slate-100/95 py-2 z-10">
     <a href="/sifranti/nivo4" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">
       ← Nazaj na NIVO4 pregled
@@ -21,112 +32,503 @@
     <button
       type="submit"
       form="nivo4VnosForm"
-      class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer"
+      class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer shadow-sm"
     >
-      Shrani artikel NIVO4
+      💾 Shrani artikel NIVO4
     </button>
     <a href="/moduli/nivo4/vnos" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
       + Nov artikel
     </a>
-    <a href="/sifranti/nivo4a" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">
+    <a href="/sifranti/nivo4a" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">
       NIVO4A (<%= nivo4aList.length %>)
     </a>
-    <a href="/sifranti/nivo5" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">
+    <a href="/sifranti/nivo5" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">
       NIVO5 / Črtne kode (<%= barCodes.length %>)
     </a>
+    <% if (isEdit && (Number(article.SIFRA_RECEPTURE || 0) > 0 || Number(article.AKCIZA || 0) > 0)) {
+         const recTargetId = Number(article.SIFRA_RECEPTURE || 0) > 0 ? Number(article.SIFRA_RECEPTURE) : Number(article.AKCIZA);
+    %>
+      <a href="/moduli/recepture/<%= recTargetId %>" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
+        🍲 Receptura [<%= recTargetId %>]
+      </a>
+    <% } %>
+    <span class="ml-auto text-[11px] font-mono text-slate-500 bg-white border border-slate-200 px-2.5 py-1 rounded">
+      Številčenje:
+      <strong id="numberingStrategyBadge" class="text-indigo-700"><%= initialStrategy || (rules.modelKrka ? (rules.aiNivo4Central ? 'ModelKrka+Central' : 'ModelKrka') : (rules.aiNivo4Single ? 'AiNivo4Single' : 'Po nivoju')) %></strong>
+    </span>
   </div>
 
   <% if (message) { %>
-    <div class="mb-3 p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg text-xs font-medium"><%= message %></div>
+    <div class="mb-3 p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg text-xs font-medium">✅ <%= message %></div>
   <% } %>
   <% if (errors && errors.length > 0) { %>
     <div class="mb-3 p-3 bg-rose-50 border border-rose-300 text-rose-800 rounded-lg text-xs space-y-1">
-      <% errors.forEach(function(e) { %><div>• <%= e %></div><% }); %>
+      <% errors.forEach(function(e) { %><div>⚠️ <%= e %></div><% }); %>
     </div>
   <% } %>
-
-  <form id="nivo4VnosForm" method="POST" action="/moduli/nivo4/vnos/save" class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Šifra artikla (NIVO4_ID) *</label>
-        <input
-          type="number"
-          name="NIVO4_ID"
-          value="<%= article.NIVO4_ID %>"
-          required
-          <%= isEdit ? 'readonly' : '' %>
-          class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg <%= isEdit ? 'bg-slate-100 font-mono' : 'bg-white' %>"
-        />
-      </div>
-
-      <div class="md:col-span-2">
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Naziv artikla (NAZIV) *</label>
-        <input
-          type="text"
-          name="NAZIV"
-          value="<%= article.NAZIV || '' %>"
-          required
-          maxlength="120"
-          class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-        />
-      </div>
-
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Skupina (NIVO3_ID)</label>
-        <select name="NIVO3_ID" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
-          <option value="">— brez izbire —</option>
-          <% nivo3List.forEach(function(n3) { %>
-            <option value="<%= n3.NIVO3_ID %>" <%= Number(article.NIVO3_ID) === Number(n3.NIVO3_ID) ? 'selected' : '' %>>
-              [<%= n3.NIVO3_ID %>] <%= n3.NAZIV %>
-            </option>
-          <% }); %>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">DDV / Tarifa (TARIFA_ID)</label>
-        <select name="TARIFA_ID" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
-          <option value="">— brez izbire —</option>
-          <% tarife.forEach(function(t) { %>
-            <option value="<%= t.TARIFA_ID %>" <%= Number(article.TARIFA_ID) === Number(t.TARIFA_ID) ? 'selected' : '' %>>
-              [<%= t.TARIFA_ID %>] <%= t.NAZIV %> (<%= t.DAVEK_PROC ?? '-' %>%)
-            </option>
-          <% }); %>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Enota mere (ENOTA_MERE_ID)</label>
-        <select name="ENOTA_MERE_ID" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
-          <option value="">— brez izbire —</option>
-          <% enoteMere.forEach(function(em) { %>
-            <option value="<%= em.EMERE_ID %>" <%= Number(article.ENOTA_MERE_ID) === Number(em.EMERE_ID) ? 'selected' : '' %>>
-              [<%= em.EMERE_ID %>] <%= em.NAZIV %>
-            </option>
-          <% }); %>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Prodajna cena (PRODAJNA_CENA)</label>
-        <input
-          type="number"
-          step="0.0001"
-          name="PRODAJNA_CENA"
-          value="<%= article.PRODAJNA_CENA ?? '' %>"
-          class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-        />
-      </div>
-
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Status (V_UPORABI)</label>
-        <select name="V_UPORABI" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
-          <option value="1" <%= Number(article.V_UPORABI ?? 1) === 1 ? 'selected' : '' %>>1 — V uporabi</option>
-          <option value="2" <%= Number(article.V_UPORABI) === 2 ? 'selected' : '' %>>2 — Ni v uporabi</option>
-          <option value="0" <%= Number(article.V_UPORABI) === 0 ? 'selected' : '' %>>0 — Neaktiven</option>
-        </select>
-      </div>
+  <% if (lockTx) { %>
+    <div class="mb-3 p-3 bg-amber-50 border border-amber-300 text-amber-900 rounded-lg text-xs">
+      🔒 <strong>Artikel ima že knjižbe v <code>MATE_VR</code> ali <code>RACPOZIC</code>:</strong> polja <em>Enota mere</em>, <em>Receptura</em>, <em>Polizdelek/Akciza</em> in <em>Penzionski obrok</em> so zaklenjena (enako kot <code>FormNivo4Novo.zaklenieditpolja</code>).
     </div>
+  <% } %>
+  <div id="cascadeStatusBanner" class="hidden mb-3 p-2.5 bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-lg text-xs"></div>
+
+  <form id="nivo4VnosForm" method="POST" action="/moduli/nivo4/vnos/save" class="space-y-4">
+    <input type="hidden" name="_isEdit" value="<%= isEdit ? '1' : '0' %>" />
+
+    <!-- ================================================================ -->
+    <!-- 1. OSNOVNI PODATKI (po vzoru FormNivo4Novo)                      -->
+    <!-- ================================================================ -->
+    <details open class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <summary class="px-4 py-2.5 bg-slate-800 text-white text-xs font-bold cursor-pointer select-none flex items-center justify-between">
+        <span>1. Osnovni podatki</span>
+        <span class="text-[11px] font-normal text-slate-300">Najprej izberi Nivo3 (rumena polja = hierarhija)</span>
+      </summary>
+      <div class="p-4 space-y-3 text-xs">
+        <!-- Vrstica 1: Nivo3 (rumeno + F2) + Nivo2 (rumeno) -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-6">
+            <label class="block font-semibold text-slate-700 mb-1">Nivo 3 (NIVO3_ID) * <span class="text-[11px] font-normal text-slate-400">(vpiši šifro + Enter ali F2 za seznam)</span></label>
+            <div class="flex gap-1.5">
+              <input
+                type="number"
+                id="inpNivo3Id"
+                name="NIVO3_ID"
+                value="<%= article.NIVO3_ID ?? '' %>"
+                required
+                <%= !canEditNivo3 ? 'readonly' : '' %>
+                placeholder="Šifra"
+                class="w-24 px-2.5 py-1.5 font-mono font-bold border border-amber-400 rounded-lg <%= !canEditNivo3 ? 'bg-slate-100' : 'bg-yellow-100 focus:ring-2 focus:ring-amber-500' %>"
+              />
+              <% if (canEditNivo3) { %>
+                <button
+                  type="button"
+                  id="btnNivo3F2"
+                  title="Iskalnik NIVO3 (F2)"
+                  class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-400 text-amber-900 font-bold cursor-pointer"
+                >
+                  F2
+                </button>
+              <% } %>
+              <select
+                id="selNivo3"
+                <%= !canEditNivo3 ? 'disabled' : '' %>
+                class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">— izberi skupino NIVO3 (<%= nivo3List.length %>) —</option>
+                <% nivo3List.forEach(function(n3) { %>
+                  <option value="<%= n3.NIVO3_ID %>" <%= Number(article.NIVO3_ID) === Number(n3.NIVO3_ID) ? 'selected' : '' %>>
+                    [<%= n3.NIVO3_ID %>] <%= n3.NAZIV %><%= n3.RECEPTURA_DANE ? ' (' + n3.RECEPTURA_DANE + ')' : '' %>
+                  </option>
+                <% }); %>
+              </select>
+            </div>
+          </div>
+
+          <div class="md:col-span-6">
+            <label class="block font-semibold text-slate-700 mb-1">Nivo 2 (NIVO2_ID)<% if (!canEditNivo2) { %> <span class="text-[10px] text-slate-400">🔒 zaklenjeno</span><% } %></label>
+            <div class="flex gap-1.5">
+              <input
+                type="number"
+                id="inpNivo2Id"
+                name="NIVO2_ID"
+                value="<%= article.NIVO2_ID ?? '' %>"
+                <%= !canEditNivo2 ? 'readonly' : '' %>
+                placeholder="Šifra"
+                class="w-24 px-2.5 py-1.5 font-mono font-bold border border-amber-400 rounded-lg <%= !canEditNivo2 ? 'bg-slate-100 text-slate-500' : 'bg-yellow-100' %>"
+              />
+              <select id="selNivo2" <%= !canEditNivo2 ? 'disabled' : '' %> class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg <%= !canEditNivo2 ? 'bg-slate-100 text-slate-500' : 'bg-white' %>">
+                <option value="">— brez izbire —</option>
+                <% nivo2List.forEach(function(n2) { %>
+                  <option value="<%= n2.NIVO2_ID %>" <%= Number(article.NIVO2_ID) === Number(n2.NIVO2_ID) ? 'selected' : '' %>>
+                    [<%= n2.NIVO2_ID %>] <%= n2.NAZIV %>
+                  </option>
+                <% }); %>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vrstica 2: Nivo4_ID + Naziv + Nivo1 (rumeno) -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-3">
+            <label class="block font-semibold text-slate-700 mb-1">Nivo 4 (NIVO4_ID) *</label>
+            <div class="flex gap-1">
+              <input
+                type="number"
+                id="inpNivo4Id"
+                name="NIVO4_ID"
+                value="<%= article.NIVO4_ID ?? '' %>"
+                required
+                <%= !canEditNivo4Id ? 'readonly' : '' %>
+                class="flex-1 px-2.5 py-1.5 font-mono font-bold border border-slate-300 rounded-lg <%= !canEditNivo4Id ? 'bg-slate-100' : 'bg-white' %>"
+              />
+              <% if (!isEdit) { %>
+                <button
+                  type="button"
+                  id="btnProstiId"
+                  title="Predlagaj prosto šifro po NIVO3 (F9)"
+                  class="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-800 font-semibold cursor-pointer"
+                >
+                  F9
+                </button>
+              <% } %>
+            </div>
+          </div>
+
+          <div class="md:col-span-5">
+            <label class="block font-semibold text-slate-700 mb-1">Naziv artikla (NAZIV) *</label>
+            <input
+              type="text"
+              id="inpNaziv"
+              name="NAZIV"
+              value="<%= article.NAZIV || '' %>"
+              required
+              maxlength="120"
+              class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+            />
+          </div>
+
+          <div class="md:col-span-4">
+            <label class="block font-semibold text-slate-700 mb-1">Nivo 1 (NIVO1_ID)<% if (!canEditNivo1) { %> <span class="text-[10px] text-slate-400">🔒 zaklenjeno</span><% } %></label>
+            <div class="flex gap-1.5">
+              <input
+                type="number"
+                id="inpNivo1Id"
+                name="NIVO1_ID"
+                value="<%= article.NIVO1_ID ?? '' %>"
+                <%= !canEditNivo1 ? 'readonly' : '' %>
+                placeholder="Šifra"
+                class="w-20 px-2.5 py-1.5 font-mono font-bold border border-amber-400 rounded-lg <%= !canEditNivo1 ? 'bg-slate-100 text-slate-500' : 'bg-yellow-100' %>"
+              />
+              <select id="selNivo1" <%= !canEditNivo1 ? 'disabled' : '' %> class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg <%= !canEditNivo1 ? 'bg-slate-100 text-slate-500' : 'bg-white' %>">
+                <option value="">— brez izbire —</option>
+                <% nivo1List.forEach(function(n1) { %>
+                  <option value="<%= n1.NIVO1_ID %>" <%= Number(article.NIVO1_ID) === Number(n1.NIVO1_ID) ? 'selected' : '' %>>
+                    [<%= n1.NIVO1_ID %>] <%= n1.NAZIV %>
+                  </option>
+                <% }); %>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vrstica 3: Kratek naziv + Receptura + Polizdelek + V uporabi -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-4">
+            <label class="block font-semibold text-slate-700 mb-1">Kratek naziv za račun (NAZIV_ZA_RAC)</label>
+            <input
+              type="text"
+              id="inpNazivZaRac"
+              name="NAZIV_ZA_RAC"
+              value="<%= article.NAZIV_ZA_RAC || '' %>"
+              maxlength="60"
+              class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+            />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block font-semibold text-slate-700 mb-1">Receptura (SIFRA_RECEPTURE)</label>
+            <input
+              type="number"
+              id="inpSifraRecepture"
+              name="SIFRA_RECEPTURE"
+              value="<%= article.SIFRA_RECEPTURE ?? 0 %>"
+              <%= lockRecAkc ? 'readonly' : '' %>
+              class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg <%= lockRecAkc ? 'bg-slate-100 text-slate-500' : 'bg-white' %>"
+            />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block font-semibold text-slate-700 mb-1">Polizdelek / Akciza (AKCIZA)</label>
+            <input
+              type="number"
+              id="inpAkciza"
+              name="AKCIZA"
+              value="<%= article.AKCIZA ?? 0 %>"
+              <%= lockRecAkc ? 'readonly' : '' %>
+              class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg <%= lockRecAkc ? 'bg-slate-100 text-slate-500' : 'bg-white' %>"
+            />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block font-semibold text-slate-700 mb-1">V uporabi</label>
+            <select name="V_UPORABI" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+              <option value="0" <%= Number(article.V_UPORABI) === 0 ? 'selected' : '' %>>0 — Neznano</option>
+              <option value="1" <%= Number(article.V_UPORABI ?? 1) === 1 ? 'selected' : '' %>>1 — V uporabi</option>
+              <option value="2" <%= Number(article.V_UPORABI) === 2 ? 'selected' : '' %>>2 — Izven uporabe</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Vrstica 4: Enota mere + Polnjenje + Nabavna tarifa + Izhodna tarifa -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-3">
+            <label class="block font-semibold text-slate-700 mb-1">Enota mere (ENOTA_MERE_ID)</label>
+            <% if (lockTx) { %>
+              <input type="hidden" name="ENOTA_MERE_ID" value="<%= article.ENOTA_MERE_ID ?? 1 %>" />
+            <% } %>
+            <select id="selEM" name="<%= lockTx ? '_ENOTA_MERE_LOCKED' : 'ENOTA_MERE_ID' %>" <%= lockTx ? 'disabled' : '' %> class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg <%= lockTx ? 'bg-slate-100' : 'bg-white' %>">
+              <option value="">— brez izbire —</option>
+              <% enoteMere.forEach(function(em) { %>
+                <option value="<%= em.EMERE_ID %>" <%= Number(article.ENOTA_MERE_ID) === Number(em.EMERE_ID) ? 'selected' : '' %>>
+                  [<%= em.EMERE_ID %>] <%= em.NAZIV %>
+                </option>
+              <% }); %>
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="block font-semibold text-slate-700 mb-1">Polnjenje</label>
+            <input
+              type="number"
+              step="0.001"
+              id="inpPolnjenje"
+              name="POLNJENJE"
+              value="<%= article.POLNJENJE ?? 1 %>"
+              class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg bg-white"
+            />
+          </div>
+
+          <div class="md:col-span-4">
+            <label class="block font-semibold text-slate-700 mb-1">Nabavna tarifa (šifra + F2 + lookup)</label>
+            <div class="flex gap-1">
+              <input
+                type="number"
+                id="inpNabTarifaId"
+                name="NABAVNA_TARIFA_ID"
+                value="<%= article.NABAVNA_TARIFA_ID ?? '' %>"
+                data-f2="tarifa"
+                placeholder="Šifra"
+                class="w-20 px-2 py-1.5 font-mono font-bold border border-slate-300 rounded-lg bg-white"
+              />
+              <button type="button" data-f2-btn="tarifa" data-f2-target="inpNabTarifaId" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-bold cursor-pointer">F2</button>
+              <select id="selNabTarifa" data-f2="tarifa" class="flex-1 min-w-0 px-2 py-1.5 border border-slate-300 rounded-lg bg-white">
+                <option value="">— enako izhodni —</option>
+                <% tarife.forEach(function(t) { %>
+                  <option value="<%= t.TARIFA_ID %>" <%= Number(article.NABAVNA_TARIFA_ID) === Number(t.TARIFA_ID) ? 'selected' : '' %>>
+                    [<%= t.TARIFA_ID %>] <%= t.NAZIV %> (<%= t.DAVEK_PROC ?? '-' %>%)
+                  </option>
+                <% }); %>
+              </select>
+            </div>
+          </div>
+
+          <div class="md:col-span-4">
+            <label class="block font-semibold text-slate-700 mb-1">Izhodna tarifa (šifra + F2 + lookup)</label>
+            <div class="flex gap-1">
+              <input
+                type="number"
+                id="inpTarifaId"
+                name="TARIFA_ID"
+                value="<%= article.TARIFA_ID ?? '' %>"
+                data-f2="tarifa"
+                placeholder="Šifra"
+                class="w-20 px-2 py-1.5 font-mono font-bold border border-slate-300 rounded-lg bg-white"
+              />
+              <button type="button" data-f2-btn="tarifa" data-f2-target="inpTarifaId" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-bold cursor-pointer">F2</button>
+              <select id="selTarifa" data-f2="tarifa" class="flex-1 min-w-0 px-2 py-1.5 border border-slate-300 rounded-lg bg-white">
+                <option value="">— brez izbire —</option>
+                <% tarife.forEach(function(t) { %>
+                  <option value="<%= t.TARIFA_ID %>" <%= Number(article.TARIFA_ID) === Number(t.TARIFA_ID) ? 'selected' : '' %>>
+                    [<%= t.TARIFA_ID %>] <%= t.NAZIV %> (<%= t.DAVEK_PROC ?? '-' %>%)
+                  </option>
+                <% }); %>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- ================================================================ -->
+    <!-- 2. KRMILNI PODATKI (natančno po FormNivo4Novo.dfm)               -->
+    <!-- ================================================================ -->
+    <details open class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <summary class="px-4 py-2.5 bg-slate-700 text-white text-xs font-bold cursor-pointer select-none">
+        2. Krmilni podatki
+      </summary>
+      <div class="p-4 grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+        <div class="md:col-span-4">
+          <label class="block font-semibold text-slate-700 mb-1">Način prodaje (NACIN_PRODAJE)</label>
+          <select id="selNacinProdaje" name="NACIN_PRODAJE" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+            <option value="0" <%= Number(article.NACIN_PRODAJE ?? 0) === 0 ? 'selected' : '' %>>0 — Neznano</option>
+            <option value="1" <%= Number(article.NACIN_PRODAJE) === 1 ? 'selected' : '' %>>1 — Naravna vina in pivo</option>
+            <option value="2" <%= Number(article.NACIN_PRODAJE) === 2 ? 'selected' : '' %>>2 — Žgane pijače</option>
+            <option value="3" <%= Number(article.NACIN_PRODAJE) === 3 ? 'selected' : '' %>>3 — Brezalkoholno</option>
+            <option value="4" <%= Number(article.NACIN_PRODAJE) === 4 ? 'selected' : '' %>>4 — Točene pijače</option>
+            <option value="5" <%= Number(article.NACIN_PRODAJE) === 5 ? 'selected' : '' %>>5 — Prodaja po Kg</option>
+            <option value="6" <%= Number(article.NACIN_PRODAJE) === 6 ? 'selected' : '' %>>6 — Prodaja po kosih</option>
+            <option value="7" <%= Number(article.NACIN_PRODAJE) === 7 ? 'selected' : '' %>>7 — Dozatorji</option>
+            <option value="8" <%= Number(article.NACIN_PRODAJE) === 8 ? 'selected' : '' %>>8 — Šankomat</option>
+            <option value="9" <%= Number(article.NACIN_PRODAJE) === 9 ? 'selected' : '' %>>9 — Prodaja jedil (delne porcije)</option>
+            <option value="10" <%= Number(article.NACIN_PRODAJE) === 10 ? 'selected' : '' %>>10 — Buteljke</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block font-semibold text-slate-700 mb-1">Penzionski obrok (Jedilni list)</label>
+          <% if (lockTx) { %>
+            <input type="hidden" name="PENZION_OBROK" value="<%= article.PENZION_OBROK ?? 1 %>" />
+          <% } %>
+          <select id="selPenzionObrok" name="<%= lockTx ? '_PENZION_LOCKED' : 'PENZION_OBROK' %>" <%= lockTx ? 'disabled' : '' %> class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg <%= lockTx ? 'bg-slate-100' : 'bg-white' %>">
+            <option value="0" <%= Number(article.PENZION_OBROK) === 0 ? 'selected' : '' %>>0 — Neznano (0)</option>
+            <option value="1" <%= Number(article.PENZION_OBROK ?? 1) === 1 ? 'selected' : '' %>>1 — Ne - penzion (1)</option>
+            <option value="2" <%= Number(article.PENZION_OBROK) === 2 ? 'selected' : '' %>>2 — Da - penzion (2)</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block font-semibold text-slate-700 mb-1">Ponovljivost jedilnega lista (DIM_TIP)</label>
+          <select id="inpDimTip" name="DIM_TIP" <%= Number(article.PENZION_OBROK) !== 2 ? 'disabled' : '' %> class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white disabled:bg-slate-100">
+            <option value="" <%= !article.DIM_TIP ? 'selected' : '' %>>Neznano</option>
+            <option value="DA" <%= String(article.DIM_TIP || '').toUpperCase() === 'DA' ? 'selected' : '' %>>Ponovljivost (DA) jedilnega lista</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">PLU (PLU_CODE)</label>
+          <input type="number" name="PLU_CODE" value="<%= article.PLU_CODE ?? 0 %>" class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">EP hitre tipke</label>
+          <input type="number" step="0.01" name="EP_HITRETIPKE" value="<%= article.EP_HITRETIPKE ?? 1 %>" class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <div class="md:col-span-4">
+          <label class="block font-semibold text-slate-700 mb-1">Interno plačilo (karte/E denar — TEZA)</label>
+          <select name="TEZA" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+            <option value="0" <%= Number(article.TEZA ?? 0) === 0 ? 'selected' : '' %>>0 — NE</option>
+            <option value="1" <%= Number(article.TEZA) === 1 ? 'selected' : '' %>>1 — DA (karta)</option>
+            <option value="2" <%= Number(article.TEZA) === 2 ? 'selected' : '' %>>2 — SAVNA</option>
+            <option value="3" <%= Number(article.TEZA) === 3 ? 'selected' : '' %>>3 — EDENAR</option>
+            <option value="4" <%= Number(article.TEZA) === 4 ? 'selected' : '' %>>4 — Bar Koda karta</option>
+            <option value="5" <%= Number(article.TEZA) === 5 ? 'selected' : '' %>>5 — Ticket karta</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">Paket (PAKET)</label>
+          <select name="PAKET" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+            <option value="0" <%= Number(article.PAKET ?? 0) === 0 ? 'selected' : '' %>>0 — Normal</option>
+            <option value="1" <%= Number(article.PAKET) === 1 ? 'selected' : '' %>>1 — Package</option>
+            <option value="2" <%= Number(article.PAKET) === 2 ? 'selected' : '' %>>2 — Mix &amp; Match</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-4">
+          <label class="block font-semibold text-slate-700 mb-1">Izpis naročila (Win Bde/Fd)</label>
+          <select name="IZPIS_NAROCILA" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+            <option value="0" <%= Number(article.IZPIS_NAROCILA ?? 0) === 0 ? 'selected' : '' %>>0 — Privzeto (»Izpis blok«)</option>
+            <option value="1" <%= Number(article.IZPIS_NAROCILA) === 1 ? 'selected' : '' %>>1 — Ni izpisa</option>
+            <option value="2" <%= Number(article.IZPIS_NAROCILA) === 2 ? 'selected' : '' %>>2 — Izpis Kuhinja 1</option>
+            <option value="3" <%= Number(article.IZPIS_NAROCILA) === 3 ? 'selected' : '' %>>3 — Izpis Kuhinja 2</option>
+          </select>
+        </div>
+      </div>
+    </details>
+
+    <!-- ================================================================ -->
+    <!-- 3. OSTALO (natančno po FormNivo4Novo.dfm + F2 iskalniki)         -->
+    <!-- ================================================================ -->
+    <details open class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <summary class="px-4 py-2.5 bg-slate-700 text-white text-xs font-bold cursor-pointer select-none">
+        3. Ostalo (Konti, Dobavitelj, Stroškovna skupina, Inventura, Strm, Cene, Bar koda)
+      </summary>
+      <div class="p-4 grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">Konto (F2)</label>
+          <div class="flex gap-1">
+            <input type="text" id="inpKontoId" name="KONTO_ID" value="<%= article.KONTO_ID || '' %>" data-f2="konto" class="flex-1 min-w-0 px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+            <button type="button" data-f2-btn="konto" data-f2-target="inpKontoId" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-bold cursor-pointer">F2</button>
+          </div>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">Konto realiz. (F2)</label>
+          <div class="flex gap-1">
+            <input type="text" id="inpKontoIdR" name="KONTO_ID_R" value="<%= article.KONTO_ID_R || '' %>" data-f2="konto" class="flex-1 min-w-0 px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+            <button type="button" data-f2-btn="konto" data-f2-target="inpKontoIdR" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-bold cursor-pointer">F2</button>
+          </div>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">Pretežni dobav. (F2)</label>
+          <div class="flex gap-1">
+            <input type="number" id="inpPretezniDob" name="PRETEZNI_DOBAVITELJ" value="<%= article.PRETEZNI_DOBAVITELJ ?? '' %>" data-f2="partner" class="flex-1 min-w-0 px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+            <button type="button" data-f2-btn="partner" data-f2-target="inpPretezniDob" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-bold cursor-pointer">F2</button>
+          </div>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">Stroškovna skupina</label>
+          <select name="STRM_SKUPINA" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg bg-white">
+            <option value="" <%= !article.STRM_SKUPINA ? 'selected' : '' %>>— brez izbire —</option>
+            <option value="1" <%= String(article.STRM_SKUPINA || '') === '1' ? 'selected' : '' %>>1 — Alacarte</option>
+            <option value="2" <%= String(article.STRM_SKUPINA || '') === '2' ? 'selected' : '' %>>2 — Penzion 1</option>
+            <option value="3" <%= String(article.STRM_SKUPINA || '') === '3' ? 'selected' : '' %>>3 — Penzion 2</option>
+            <option value="4" <%= String(article.STRM_SKUPINA || '') === '4' ? 'selected' : '' %>>4 — Penzion 3</option>
+            <option value="5" <%= String(article.STRM_SKUPINA || '') === '5' ? 'selected' : '' %>>5 — Penzion 4</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">Za inventuro ?</label>
+          <select name="ZA_INVENTURO" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg bg-white">
+            <option value="" <%= !article.ZA_INVENTURO ? 'selected' : '' %>>Nivo4 se uporablja za inventuro</option>
+            <option value="NE" <%= String(article.ZA_INVENTURO || '').toUpperCase() === 'NE' ? 'selected' : '' %>>Nivo4 ne gre v inventuro (NE)</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">Tip Aktivnosti</label>
+          <input type="text" name="TIP_AKTIVNOSTI_ID" value="<%= article.TIP_AKTIVNOSTI_ID || '' %>" class="w-full px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">SM 5</label>
+          <input type="number" step="any" name="SM5" value="<%= article.SM5 ?? '' %>" class="w-full px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">Cena (CENA)</label>
+          <input type="number" step="0.0001" name="CENA" value="<%= article.CENA ?? '' %>" class="w-full px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block font-semibold text-slate-700 mb-1">Strm / Firma / Obrat (F2)</label>
+          <div class="flex gap-1">
+            <input type="number" id="inpStrmId" name="STR_MESTO_ID" value="<%= article.STR_MESTO_ID ?? 0 %>" data-f2="strm" class="flex-1 min-w-0 px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+            <button type="button" data-f2-btn="strm" data-f2-target="inpStrmId" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-bold cursor-pointer">F2</button>
+          </div>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">ID bazen (BAZENITEM)</label>
+          <input type="text" name="BAZENITEM" value="<%= article.BAZENITEM || '' %>" maxlength="15" class="w-full px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block font-semibold text-slate-700 mb-1">Standard</label>
+          <input type="text" name="STANDARD" value="<%= article.STANDARD || '' %>" class="w-full px-2 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block font-semibold text-slate-700 mb-1">Knjigovod. šifra (KNJIG_SIFRA)</label>
+          <input type="text" id="inpKnjigSifra" name="KNJIG_SIFRA" value="<%= article.KNJIG_SIFRA || '' %>" class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block font-semibold text-slate-700 mb-1">Bar koda (BAR_CODE)</label>
+          <input type="text" id="inpBarCode" name="BAR_CODE" value="<%= article.BAR_CODE || '' %>" class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg bg-white" />
+        </div>
+
+        <% if (isEdit) { %>
+          <div class="md:col-span-6 text-[11px] text-slate-500 flex items-end pb-1.5">
+            Oseba: <strong class="font-mono ml-1 mr-3"><%= article.IZVOR || '—' %></strong>
+            Datum: <strong class="font-mono ml-1"><%= article.DATUM ? new Date(article.DATUM).toLocaleDateString('sl-SI') : '—' %></strong>
+          </div>
+        <% } %>
+      </div>
+    </details>
   </form>
 
   <% if (isEdit) { %>
@@ -187,3 +589,261 @@
     </div>
   <% } %>
 </div>
+
+<script>
+  (function () {
+    const isEdit = <%= isEdit ? 'true' : 'false' %>;
+    const inpNivo3 = document.getElementById('inpNivo3Id');
+    const selNivo3 = document.getElementById('selNivo3');
+    const inpNivo2 = document.getElementById('inpNivo2Id');
+    const selNivo2 = document.getElementById('selNivo2');
+    const inpNivo1 = document.getElementById('inpNivo1Id');
+    const selNivo1 = document.getElementById('selNivo1');
+    const inpNivo4 = document.getElementById('inpNivo4Id');
+    const inpNaziv = document.getElementById('inpNaziv');
+    const inpNazivZaRac = document.getElementById('inpNazivZaRac');
+    const inpRec = document.getElementById('inpSifraRecepture');
+    const inpAkc = document.getElementById('inpAkciza');
+    const selEM = document.getElementById('selEM');
+    const inpTarifa = document.getElementById('inpTarifaId');
+    const selTarifa = document.getElementById('selTarifa');
+    const inpNabTarifa = document.getElementById('inpNabTarifaId');
+    const selNabTarifa = document.getElementById('selNabTarifa');
+    const selNacinProdaje = document.getElementById('selNacinProdaje');
+    const selPenzion = document.getElementById('selPenzionObrok');
+    const inpDimTip = document.getElementById('inpDimTip');
+    const inpKonto = document.getElementById('inpKontoId');
+    const inpKontoR = document.getElementById('inpKontoIdR');
+    const inpKnjig = document.getElementById('inpKnjigSifra');
+    const inpStrm = document.getElementById('inpStrmId');
+    const banner = document.getElementById('cascadeStatusBanner');
+    const badge = document.getElementById('numberingStrategyBadge');
+
+    function showBanner(msg) {
+      if (!banner) return;
+      banner.textContent = msg;
+      banner.classList.remove('hidden');
+    }
+
+    function syncDimTip() {
+      if (!selPenzion || !inpDimTip) return;
+      const isPenzion = Number(selPenzion.value) === 2;
+      if (isPenzion && (Number(inpRec?.value || 0) > 0 || Number(inpAkc?.value || 0) > 0)) {
+        window.uiAlert({ title: 'Opozorilo', message: 'Penzionski obrok (2) ni dovoljen za recepture/akcize!' });
+        selPenzion.value = '1';
+        inpDimTip.value = '';
+        inpDimTip.disabled = true;
+        return;
+      }
+      inpDimTip.disabled = !isPenzion;
+      if (!isPenzion) inpDimTip.value = '';
+    }
+
+    // Medsebojno izključevanje Receptura <-> Polizdelek/Akciza
+    if (inpRec) {
+      inpRec.addEventListener('change', () => {
+        if (Number(inpRec.value || 0) > 0 && inpAkc) inpAkc.value = '0';
+        syncDimTip();
+      });
+    }
+    if (inpAkc) {
+      inpAkc.addEventListener('change', () => {
+        if (Number(inpAkc.value || 0) > 0 && inpRec) inpRec.value = '0';
+        syncDimTip();
+      });
+    }
+    if (selPenzion) selPenzion.addEventListener('change', syncDimTip);
+
+    // Kopiranje NAZIV -> NAZIV_ZA_RAC
+    if (inpNaziv && inpNazivZaRac) {
+      inpNaziv.addEventListener('change', () => {
+        if (!inpNazivZaRac.value.trim()) inpNazivZaRac.value = inpNaziv.value.trim();
+      });
+    }
+
+    // Sinhronizacija Tarife šifra <-> lookup + kopiranje TARIFA_ID -> NABAVNA_TARIFA_ID če je prazna
+    if (selTarifa && inpTarifa) {
+      selTarifa.addEventListener('change', () => {
+        inpTarifa.value = selTarifa.value;
+        if (inpNabTarifa && !inpNabTarifa.value) {
+          inpNabTarifa.value = selTarifa.value;
+          if (selNabTarifa) selNabTarifa.value = selTarifa.value;
+        }
+      });
+      inpTarifa.addEventListener('change', () => {
+        selTarifa.value = inpTarifa.value;
+        if (inpNabTarifa && !inpNabTarifa.value) {
+          inpNabTarifa.value = inpTarifa.value;
+          if (selNabTarifa) selNabTarifa.value = inpTarifa.value;
+        }
+      });
+    }
+    if (selNabTarifa && inpNabTarifa) {
+      selNabTarifa.addEventListener('change', () => { inpNabTarifa.value = selNabTarifa.value; });
+      inpNabTarifa.addEventListener('change', () => { selNabTarifa.value = inpNabTarifa.value; });
+    }
+
+    // Sinhronizacija Nivo1/Nivo2 input <-> select
+    if (selNivo2 && inpNivo2) {
+      selNivo2.addEventListener('change', () => { inpNivo2.value = selNivo2.value; });
+      inpNivo2.addEventListener('change', () => { selNivo2.value = inpNivo2.value; });
+    }
+    if (selNivo1 && inpNivo1) {
+      selNivo1.addEventListener('change', () => { inpNivo1.value = selNivo1.value; });
+      inpNivo1.addEventListener('change', () => { selNivo1.value = inpNivo1.value; });
+    }
+
+    // Kaskada NIVO3 (ekvivalent tblNivo4NIVO3_IDChange)
+    async function triggerNivo3Cascade(nivo3Id) {
+      const id = Number(nivo3Id || 0);
+      if (!id) return;
+      try {
+        const res = await fetch(`/moduli/nivo4/api/nivo3/${id}?isEdit=${isEdit ? '1' : '0'}&currentNivo4Id=${encodeURIComponent(inpNivo4?.value || '')}`);
+        const data = await res.json();
+        if (!data.ok) {
+          showBanner('⚠️ ' + (data.error || 'Napaka pri branju NIVO3.'));
+          return;
+        }
+        const f = data.fields || {};
+        if (selNivo3) selNivo3.value = String(f.NIVO3_ID || '');
+        if (inpNivo3) inpNivo3.value = String(f.NIVO3_ID || '');
+        if (inpNivo2) inpNivo2.value = String(f.NIVO2_ID || '');
+        if (selNivo2) selNivo2.value = String(f.NIVO2_ID || '');
+        if (inpNivo1) inpNivo1.value = String(f.NIVO1_ID || '');
+        if (selNivo1) selNivo1.value = String(f.NIVO1_ID || '');
+        if (!isEdit && f.NIVO4_ID && inpNivo4) inpNivo4.value = String(f.NIVO4_ID);
+        if (!isEdit && f.NAZIV && inpNaziv) {
+          inpNaziv.value = f.NAZIV;
+          if (inpNazivZaRac) inpNazivZaRac.value = f.NAZIV_ZA_RAC || f.NAZIV;
+        }
+        if (f.KNJIG_SIFRA && inpKnjig) inpKnjig.value = f.KNJIG_SIFRA;
+        if (f.KONTO_ID && inpKonto) inpKonto.value = f.KONTO_ID;
+        if (f.KONTO_ID_R && inpKontoR) inpKontoR.value = f.KONTO_ID_R;
+        if (f.ENOTA_MERE_ID && selEM && !selEM.disabled) selEM.value = String(f.ENOTA_MERE_ID);
+        if (f.TARIFA_ID) {
+          if (inpTarifa) inpTarifa.value = String(f.TARIFA_ID);
+          if (selTarifa) selTarifa.value = String(f.TARIFA_ID);
+        }
+        if (f.NABAVNA_TARIFA_ID) {
+          if (inpNabTarifa) inpNabTarifa.value = String(f.NABAVNA_TARIFA_ID);
+          if (selNabTarifa) selNabTarifa.value = String(f.NABAVNA_TARIFA_ID);
+        }
+        if (selNacinProdaje && f.NACIN_PRODAJE !== undefined) selNacinProdaje.value = String(f.NACIN_PRODAJE);
+        if (selPenzion && !selPenzion.disabled && f.PENZION_OBROK !== undefined) selPenzion.value = String(f.PENZION_OBROK);
+        if (inpStrm && f.STR_MESTO_ID !== undefined) inpStrm.value = String(f.STR_MESTO_ID);
+        if (!isEdit && inpRec && !inpRec.readOnly) inpRec.value = String(f.SIFRA_RECEPTURE || 0);
+        if (!isEdit && inpAkc && !inpAkc.readOnly) inpAkc.value = String(f.AKCIZA || 0);
+        if (badge && data.numbering?.strategy) badge.textContent = data.numbering.strategy;
+
+        const recInfo = data.flags?.aliJeReceptura
+          ? 'Receptura (DA)'
+          : (data.flags?.aliJePolIzdelek ? 'Polizdelek/Akciza (3)' : 'Navaden artikel');
+        showBanner(`✅ NIVO3 [${id}] naložen → ${recInfo} · Predlagana šifra NIVO4_ID: ${f.NIVO4_ID || 'ročni vnos'} (${data.numbering?.strategy || ''})`);
+
+        // Fokus kot FormNivo4Novo.dbNivo3_1Exit
+        if (!isEdit) {
+          if (!Number(inpNivo4?.value || 0) && inpNivo4) inpNivo4.focus();
+          else if (inpNaziv) { inpNaziv.focus(); inpNaziv.select(); }
+        }
+      } catch (_) {}
+    }
+
+    if (selNivo3) {
+      selNivo3.addEventListener('change', () => {
+        if (inpNivo3) inpNivo3.value = selNivo3.value;
+        triggerNivo3Cascade(selNivo3.value);
+      });
+    }
+    if (inpNivo3) {
+      inpNivo3.addEventListener('change', () => triggerNivo3Cascade(inpNivo3.value));
+      inpNivo3.addEventListener('keydown', (ev) => {
+        if (ev.key === 'F2') {
+          ev.preventDefault();
+          openNivo3F2();
+        } else if (ev.key === 'Enter') {
+          ev.preventDefault();
+          triggerNivo3Cascade(inpNivo3.value);
+        }
+      });
+      if (!isEdit) inpNivo3.focus();
+    }
+
+    // Enotni skupni F2 iskalnik (@ros/skupni sharedF2LookupModal — s filtri po vseh stolpcih!)
+    const btnNivo3F2 = document.getElementById('btnNivo3F2');
+    function openNivo3F2() {
+      if (typeof window.rosOpenF2Lookup !== 'function') return;
+      window.rosOpenF2Lookup({
+        type: 'nivo3',
+        returnFocusEl: inpNivo3,
+        onSelect: (it) => {
+          const id = it.ID ?? it.NIVO3_ID;
+          if (inpNivo3) inpNivo3.value = String(id);
+          if (selNivo3) selNivo3.value = String(id);
+          triggerNivo3Cascade(id);
+        }
+      });
+    }
+    if (btnNivo3F2) btnNivo3F2.addEventListener('click', openNivo3F2);
+
+    // F9 / gumb za prosto šifro po NIVO3
+    async function fetchProstiNivo4Id() {
+      const n3 = Number(inpNivo3?.value || 0);
+      if (!n3) { showBanner('⚠️ Najprej izberite NIVO3.'); return; }
+      try {
+        const res = await fetch(`/moduli/nivo4/api/next-id?mode=prosti&vo=3&id=${n3}`);
+        const data = await res.json();
+        if (data.ok && data.nivo4Id > 0 && inpNivo4) {
+          inpNivo4.value = String(data.nivo4Id);
+          showBanner(`🔢 Prosta šifra za NIVO3 [${n3}]: ${data.nivo4Id}`);
+        }
+      } catch (_) {}
+    }
+    const btnProsti = document.getElementById('btnProstiId');
+    if (btnProsti) btnProsti.addEventListener('click', fetchProstiNivo4Id);
+    if (inpNivo4) {
+      inpNivo4.addEventListener('keydown', (ev) => {
+        if (ev.key === 'F9') { ev.preventDefault(); fetchProstiNivo4Id(); }
+      });
+    }
+
+    // Enotni skupni F2 iskalnik za Partnerje, STRM, Konte in Tarife (@ros/skupni /sifranti/api/lookup/*)
+    const F2_TITLES = {
+      partner: 'F2 Šifrant partnerjev (Pretežni dobavitelj)',
+      strm: 'F2 Seznam stroškovnih mest (STRM / Firma / Obrat)',
+      konto: 'F2 Šifrant kontov (KONTI)',
+      tarifa: 'F2 Šifrant tarif / DDV (TARIFA)'
+    };
+
+    function openGenericF2(type, targetEl) {
+      if (typeof window.rosOpenF2Lookup !== 'function') return;
+      window.rosOpenF2Lookup({
+        type,
+        title: F2_TITLES[type] || undefined,
+        returnFocusEl: targetEl,
+        onSelect: (it) => {
+          if (targetEl) {
+            targetEl.value = String(it.ID ?? it.id ?? '');
+            targetEl.dispatchEvent(new Event('change'));
+            targetEl.focus();
+          }
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-f2-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = btn.getAttribute('data-f2-btn');
+        const targetEl = document.getElementById(btn.getAttribute('data-f2-target'));
+        openGenericF2(t, targetEl);
+      });
+    });
+    document.querySelectorAll('[data-f2]').forEach((inp) => {
+      inp.addEventListener('keydown', (ev) => {
+        if (ev.key === 'F2') {
+          ev.preventDefault();
+          openGenericF2(inp.getAttribute('data-f2'), inp);
+        }
+      });
+    });
+  })();
+</script>

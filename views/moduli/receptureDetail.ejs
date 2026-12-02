@@ -1,0 +1,382 @@
+<%
+  function fmtDate(val) {
+    if (!val) return '';
+    const d = val instanceof Date ? val : new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val);
+    return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
+  }
+  function isoDate(val) {
+    if (!val) return '';
+    const d = val instanceof Date ? val : new Date(val);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+%>
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    vrModalOpen: false,
+    isEditVr: false,
+    vrForm: { _origNivo4Id: '', _origVeljaOd: '', NIVO4_ID: '', NAZIVNIVO4: '', KOLICINA: 1, CENA: 0, OPOMBA: '', FIRMA: '<%= rules.firma || '' %>' },
+    openNewVr() {
+      this.isEditVr = false;
+      this.vrForm = { _origNivo4Id: '', _origVeljaOd: '', NIVO4_ID: '', NAZIVNIVO4: '', KOLICINA: 1, CENA: 0, OPOMBA: '', FIRMA: '<%= rules.firma || '' %>' };
+      this.vrModalOpen = true;
+    },
+    openEditVr(row) {
+      if (row.VELJA_DO) { window.uiAlert({ title: 'Urejanje ni dovoljeno', message: 'Zapisu je potekel čas veljavnosti (VELJA_DO).' }); return; }
+      this.isEditVr = true;
+      this.vrForm = {
+        _origNivo4Id: row.NIVO4_ID,
+        _origVeljaOd: row.VELJA_OD_ISO || '',
+        NIVO4_ID: row.NIVO4_ID,
+        NAZIVNIVO4: row.NAZIVNIVO4 || '',
+        KOLICINA: row.KOLICINA ?? 1,
+        CENA: row.CENA ?? 0,
+        OPOMBA: row.OPOMBA || '',
+        FIRMA: row.FIRMA || '<%= rules.firma || '' %>'
+      };
+      this.vrModalOpen = true;
+    },
+    openNivo4Lookup() {
+      window.rosOpenF2Lookup({
+        type: 'nivo4',
+        context: 'normativi',
+        title: 'F2 Iskanje artikla za recepturo (NIVO4)',
+        returnFocusEl: this.$refs.vrNivo4Input || null,
+        onSelect: (item) => {
+          this.vrForm.NIVO4_ID = item.ID || item.NIVO4_ID || item.id;
+          this.vrForm.NAZIVNIVO4 = item.NAZIV || item.naziv || '';
+          this.$nextTick(() => {
+            if (this.$refs.vrNivo4Input) this.$refs.vrNivo4Input.focus();
+          });
+        }
+      });
+    }
+  }"
+>
+  <!-- Zgornja vrstica: Nazaj + STRM za cene + Firma (samo prikaz!) -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/recepture" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ← Vse recepture
+      </a>
+      <a href="/moduli/nivo4/vnos/<%= glava.RECEPTURA_ID %>" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ⚙️ Odpri NIVO4 [<%= glava.RECEPTURA_ID %>]
+      </a>
+      <form method="GET" action="/moduli/recepture/<%= glava.RECEPTURA_ID %>" class="flex items-center gap-1.5 text-xs">
+        <% if (showHistory) { %><input type="hidden" name="showHistory" value="1" /><% } %>
+        <label class="font-semibold text-slate-600">Strm za cene:</label>
+        <select name="strm" onchange="this.form.submit()" class="border border-slate-300 rounded-lg px-2 py-1 bg-white text-xs">
+          <option value="0">— privzeto —</option>
+          <% strmList.forEach(function(s) { %>
+            <option value="<%= s.STR_MESTO_ID %>" <%= Number(strmZaCene) === Number(s.STR_MESTO_ID) ? 'selected' : '' %>>
+              [<%= s.STR_MESTO_ID %>] <%= s.NAZIV %>
+            </option>
+          <% }); %>
+        </select>
+      </form>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <% if (rules.recepturePoCasu) { %>
+        <span class="px-2.5 py-1 rounded bg-indigo-50 border border-indigo-200 text-indigo-900 font-semibold">
+          Firma/destinacija: <span class="font-mono"><%= rules.firma || '—' %></span> <%= firmaNaziv %>
+        </span>
+        <% if (zaklenjenoDo) { %>
+          <span class="px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-900 font-mono">
+            🔒 Zaklenjeno do: <strong><%= fmtDate(zaklenjenoDo) %></strong>
+          </span>
+        <% } %>
+      <% } else { %>
+        <span class="px-2.5 py-1 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono">
+          Klasični način (RecepturePoCasu = 0)
+        </span>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (message) { %>
+    <div class="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg text-xs font-medium">✅ <%= message %></div>
+  <% } %>
+  <% if (error) { %>
+    <div class="p-3 bg-rose-50 border border-rose-300 text-rose-800 rounded-lg text-xs font-medium">⚠️ <%= error %></div>
+  <% } %>
+
+  <!-- ================================================================ -->
+  <!-- SEKCIJA 1: RECEPTURA (glava GRECEPT — po vzoru FormReceptureNovo) -->
+  <!-- ================================================================ -->
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+    <div class="px-4 py-2 bg-slate-800 text-white text-xs font-bold flex items-center justify-between">
+      <span>Receptura<% if (rules.recepturePoCasu && rules.firma) { %> za <%= rules.firma %> <%= firmaNaziv %><% } %></span>
+      <span class="font-mono text-slate-300">GRECEPT #<%= glava.RECEPTURA_ID %></span>
+    </div>
+
+    <form method="POST" action="/moduli/recepture/<%= glava.RECEPTURA_ID %>/glava" class="p-4 space-y-3 text-xs">
+      <input type="hidden" name="showHistory" value="<%= showHistory ? '1' : '0' %>" />
+      <input type="hidden" name="strm" value="<%= strmZaCene %>" />
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <div class="md:col-span-2">
+          <label class="block font-semibold text-slate-700 mb-1">RECEPTURA</label>
+          <input type="text" value="<%= glava.RECEPTURA_ID %>" readonly class="w-full px-2.5 py-1.5 font-mono font-bold bg-slate-100 border border-slate-300 rounded-lg" />
+        </div>
+        <div class="md:col-span-5">
+          <label class="block font-semibold text-slate-700 mb-1">NAZIV</label>
+          <input type="text" name="NAZIV" value="<%= glava.NAZIV || '' %>" required class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-semibold" />
+        </div>
+        <div class="md:col-span-5">
+          <label class="block font-semibold text-slate-700 mb-1">OPOMBA</label>
+          <input type="text" name="OPOMBA" value="<%= glava.OPOMBA || '' %>" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white" />
+        </div>
+        <div class="md:col-span-4">
+          <label class="block font-semibold text-slate-500 mb-1">NNIVO1</label>
+          <input type="text" value="<%= glava.NNIVO1 || '' %>" readonly class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600" />
+        </div>
+        <div class="md:col-span-4">
+          <label class="block font-semibold text-slate-500 mb-1">NNIVO2</label>
+          <input type="text" value="<%= glava.NNIVO2 || '' %>" readonly class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600" />
+        </div>
+        <div class="md:col-span-4">
+          <label class="block font-semibold text-slate-500 mb-1">NNIVO3</label>
+          <input type="text" value="<%= glava.NNIVO3 || '' %>" readonly class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600" />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div class="flex flex-wrap items-center gap-3">
+          <% if (rules.recepturePoCasu) { %>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                <%= showHistory ? 'checked' : '' %>
+                onchange="window.location.href='/moduli/recepture/<%= glava.RECEPTURA_ID %>?strm=<%= strmZaCene %>&showHistory=' + (this.checked ? '1' : '0')"
+                class="rounded border-slate-300 text-indigo-600"
+              />
+              <span>Zgodovina :</span>
+            </label>
+            <a
+              href="/moduli/recepture/<%= glava.RECEPTURA_ID %>?strm=<%= strmZaCene %><%= showHistory ? '&showHistory=1' : '' %>"
+              class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-semibold"
+            >
+              Osveži prikaz
+            </a>
+          <% } %>
+        </div>
+
+        <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer shadow-sm">
+          ✓ Shrani glavo (OK)
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- SEKCIJA 2: VSEBINA (vrstice ARECEPT — po vzoru FormReceptureNovo) -->
+  <!-- ================================================================ -->
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+    <div class="px-4 py-2 bg-slate-700 text-white text-xs font-bold flex items-center justify-between">
+      <span>Vsebina (sestavine ARECEPT)</span>
+      <span class="font-mono text-slate-200"><%= vrstice.length %> vrstic</span>
+    </div>
+
+    <!-- Orodna vrstica vsebine (Iskanje + Novi + Po firmah + Preračun) -->
+    <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" @click="openNewVr()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer">
+          + Novi
+        </button>
+
+        <% if (isAdmin && rules.recepturePoCasu) { %>
+          <form
+            method="POST"
+            action="/moduli/recepture/<%= glava.RECEPTURA_ID %>/po-firmah"
+            class="inline"
+            data-confirm="Kopiranje vsebine na vse destinacije? (Kopira samo v destinacije iz DESTINACIJE, kjer ta receptura še ne obstaja.)"
+            data-confirm-title="Kopiranje po firmah"
+          >
+            <input type="hidden" name="showHistory" value="<%= showHistory ? '1' : '0' %>" />
+            <input type="hidden" name="strm" value="<%= strmZaCene %>" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer">
+              📋 Po firmah
+            </button>
+          </form>
+        <% } %>
+
+        <form method="POST" action="/moduli/recepture/<%= glava.RECEPTURA_ID %>/preracun" class="inline">
+          <input type="hidden" name="showHistory" value="<%= showHistory ? '1' : '0' %>" />
+          <input type="hidden" name="strm" value="<%= strmZaCene %>" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold cursor-pointer">
+            🧮 Preračun
+          </button>
+        </form>
+      </div>
+
+      <form method="GET" action="/moduli/recepture/<%= glava.RECEPTURA_ID %>" class="flex items-center gap-1.5">
+        <input type="hidden" name="strm" value="<%= strmZaCene %>" />
+        <% if (showHistory) { %><input type="hidden" name="showHistory" value="1" /><% } %>
+        <input
+          type="text"
+          name="vrq"
+          value="<%= vrSearch %>"
+          placeholder="Vpis iskalnega niza vrstice..."
+          class="border border-slate-300 rounded-lg px-2.5 py-1 bg-white text-xs w-56"
+        />
+        <button type="submit" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold cursor-pointer">
+          Iskanje
+        </button>
+      </form>
+    </div>
+
+    <!-- Grid sestavin -->
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true" data-grid-id="receptura-vrstice">
+        <thead class="bg-slate-100 text-slate-700">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold" data-no-filter="1">Akcije</th>
+            <th class="px-3 py-2 text-left font-semibold">NIVO4_ID</th>
+            <th class="px-3 py-2 text-left font-semibold">NAZIVNIVO4</th>
+            <th class="px-3 py-2 text-right font-semibold">KOLICINA</th>
+            <th class="px-3 py-2 text-left font-semibold">EM</th>
+            <th class="px-3 py-2 text-right font-semibold">CENA</th>
+            <th class="px-3 py-2 text-right font-semibold">ZNESEK</th>
+            <% if (rules.recepturePoCasu) { %>
+              <th class="px-3 py-2 text-left font-semibold">VELJA_OD</th>
+              <th class="px-3 py-2 text-left font-semibold">VELJA_DO</th>
+              <th class="px-3 py-2 text-left font-semibold">FIRMA</th>
+            <% } %>
+            <th class="px-3 py-2 text-left font-semibold">OPOMBA</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (vrstice.length === 0) { %>
+            <tr><td colspan="<%= rules.recepturePoCasu ? 11 : 8 %>" class="px-3 py-6 text-center text-slate-400">Receptura še nima vnesenih sestavin.</td></tr>
+          <% } else { %>
+            <% vrstice.forEach(function(v) {
+                 const isClosed = Boolean(v.VELJA_DO);
+                 const rowPayload = JSON.stringify({
+                   NIVO4_ID: v.NIVO4_ID,
+                   NAZIVNIVO4: v.NAZIVNIVO4 || '',
+                   KOLICINA: v.KOLICINA,
+                   CENA: v.CENA,
+                   OPOMBA: v.OPOMBA || '',
+                   FIRMA: v.FIRMA || '',
+                   VELJA_OD_ISO: isoDate(v.VELJA_OD),
+                   VELJA_DO: v.VELJA_DO ? isoDate(v.VELJA_DO) : null
+                 }).replace(/'/g, '&#39;');
+            %>
+              <tr class="<%= isClosed ? 'bg-slate-100 text-slate-400' : 'hover:bg-slate-50' %>">
+                <td class="px-3 py-2 whitespace-nowrap">
+                  <% if (isClosed) { %>
+                    <span title="Zapisu je potekel čas veljavnosti (VELJA_DO)">🔒 Zgodovina</span>
+                  <% } else { %>
+                    <button
+                      type="button"
+                      @click='openEditVr(<%- rowPayload %>)'
+                      class="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-semibold cursor-pointer"
+                    >
+                      Uredi
+                    </button>
+                    <form
+                      method="POST"
+                      action="/moduli/recepture/<%= glava.RECEPTURA_ID %>/vrstice/delete"
+                      class="inline ml-1"
+                      data-confirm="Ali res želite izbrisati / zapreti sestavino [<%= v.NIVO4_ID %>]?"
+                      data-confirm-title="Brisanje sestavine recepture"
+                      data-confirm-danger="1"
+                      data-confirm-ok="Izbriši"
+                    >
+                      <input type="hidden" name="NIVO4_ID" value="<%= v.NIVO4_ID %>" />
+                      <input type="hidden" name="FIRMA" value="<%= v.FIRMA || '' %>" />
+                      <input type="hidden" name="showHistory" value="<%= showHistory ? '1' : '0' %>" />
+                      <input type="hidden" name="strm" value="<%= strmZaCene %>" />
+                      <button type="submit" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold cursor-pointer">
+                        Briši
+                      </button>
+                    </form>
+                  <% } %>
+                </td>
+                <td class="px-3 py-2 font-mono font-bold whitespace-nowrap"><%= v.NIVO4_ID %></td>
+                <td class="px-3 py-2 font-medium"><%= v.NAZIVNIVO4 || '' %></td>
+                <td class="px-3 py-2 text-right font-mono"><%= Number(v.KOLICINA || 0).toFixed(4) %></td>
+                <td class="px-3 py-2 text-slate-500"><%= v.ENOTA_NAZIV || '' %></td>
+                <td class="px-3 py-2 text-right font-mono"><%= Number(v.CENA || 0).toFixed(4) %></td>
+                <td class="px-3 py-2 text-right font-mono font-semibold"><%= Number(v.ZNESEK || 0).toFixed(2) %></td>
+                <% if (rules.recepturePoCasu) { %>
+                  <td class="px-3 py-2 font-mono whitespace-nowrap"><%= fmtDate(v.VELJA_OD) %></td>
+                  <td class="px-3 py-2 font-mono whitespace-nowrap"><%= fmtDate(v.VELJA_DO) %></td>
+                  <td class="px-3 py-2 font-mono whitespace-nowrap"><%= v.FIRMA || '' %></td>
+                <% } %>
+                <td class="px-3 py-2 text-slate-500"><%= v.OPOMBA || '' %></td>
+              </tr>
+            <% }); %>
+          <% } %>
+        </tbody>
+        <tfoot class="bg-slate-50 border-t-2 border-slate-300 font-bold">
+          <tr>
+            <td colspan="6" class="px-3 py-2 text-right text-slate-700">Skupaj aktivne vrstice (ZNESEK):</td>
+            <td class="px-3 py-2 text-right font-mono text-slate-900"><%= Number(skupajZnesek || 0).toFixed(2) %></td>
+            <td colspan="<%= rules.recepturePoCasu ? 4 : 1 %>"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODAL: Vnos / Urejanje vrstice ARECEPT -->
+  <div x-show="vrModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden">
+      <div class="px-4 py-3 bg-slate-800 text-white text-xs font-bold flex items-center justify-between">
+        <span x-text="isEditVr ? 'Urejanje sestavine recepture' : 'Nova sestavina recepture'"></span>
+        <button type="button" @click="vrModalOpen = false" class="text-slate-300 hover:text-white cursor-pointer">✕</button>
+      </div>
+      <form method="POST" action="/moduli/recepture/<%= glava.RECEPTURA_ID %>/vrstice/save" class="p-4 space-y-3 text-xs">
+        <input type="hidden" name="_isEdit" :value="isEditVr ? '1' : '0'" />
+        <input type="hidden" name="_origNivo4Id" :value="vrForm._origNivo4Id" />
+        <input type="hidden" name="_origVeljaOd" :value="vrForm._origVeljaOd" />
+        <input type="hidden" name="FIRMA" :value="vrForm.FIRMA" />
+        <input type="hidden" name="showHistory" value="<%= showHistory ? '1' : '0' %>" />
+        <input type="hidden" name="strm" value="<%= strmZaCene %>" />
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Artikel (NIVO4_ID) *</label>
+          <div class="flex gap-1.5">
+            <input
+              type="number"
+              name="NIVO4_ID"
+              x-ref="vrNivo4Input"
+              x-model="vrForm.NIVO4_ID"
+              @keydown.f2.prevent="openNivo4Lookup()"
+              required
+              class="w-28 px-2.5 py-1.5 font-mono font-bold border border-slate-300 rounded-lg"
+            />
+            <input type="text" x-model="vrForm.NAZIVNIVO4" readonly placeholder="Naziv artikla..." class="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg" />
+            <button type="button" @click="openNivo4Lookup()" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-300 text-indigo-800 font-bold cursor-pointer">
+              F2
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Količina *</label>
+            <input type="number" step="0.0001" name="KOLICINA" x-model="vrForm.KOLICINA" required class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Cena</label>
+            <input type="number" step="0.0001" name="CENA" x-model="vrForm.CENA" class="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Opomba</label>
+          <input type="text" name="OPOMBA" x-model="vrForm.OPOMBA" maxlength="200" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" @click="vrModalOpen = false" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">Prekliči</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">💾 Shrani</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,319 @@
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    strmId: '<%= glava.STROSKOVNO_ID || '' %>',
+    strmNaziv: '<%= String(glava.STRMNAZIV || '').replace(/'/g, "\\'") %>',
+    partnerId: '<%= glava.PARTNER_ID || '' %>',
+    partnerNaziv: '<%= String(glava.PARTNER_NAZIV || '').replace(/'/g, "\\'") %>',
+
+    copyModalOpen: false,
+    copyStrmId: '<%= glava.STROSKOVNO_ID || '' %>',
+    copyStrmNaziv: '<%= String(glava.STRMNAZIV || '').replace(/'/g, "\\'") %>',
+
+    openLookup(type, title, target, returnRef) {
+      window.rosOpenF2Lookup({
+        type,
+        title,
+        returnFocusEl: returnRef && this.$refs[returnRef] ? this.$refs[returnRef] : null,
+        onSelect: (item) => {
+          const id = item.ID ?? item.id ?? '';
+          const naziv = item.NAZIV ?? item.naziv ?? '';
+          if (target === 'strm') {
+            this.strmId = id;
+            this.strmNaziv = naziv;
+          } else if (target === 'partner') {
+            this.partnerId = id;
+            this.partnerNaziv = naziv;
+          } else if (target === 'copyStrm') {
+            this.copyStrmId = id;
+            this.copyStrmNaziv = naziv;
+          }
+          this.$nextTick(() => {
+            if (returnRef && this.$refs[returnRef]) this.$refs[returnRef].focus();
+          });
+        }
+      });
+    }
+  }"
+>
+  <!-- Orodna vrstica levo zgoraj -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/ceniki" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ← Vsi ceniki
+      </a>
+      <a href="/moduli/ceniki/aktivni" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Aktivni ceniki
+      </a>
+      <button type="submit" form="cenikGlForm" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+        ✓ Shrani glavo
+      </button>
+      <% if (!isNew) { %>
+        <a href="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/nova"
+           class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm">
+          + Nova vrstica
+        </a>
+        <button type="button" @click="copyModalOpen = true"
+                class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+          📋 Kopiraj cenik
+        </button>
+        <a href="/moduli/ceniki/<%= glava.CENIK_ID %><%= hideZero ? '' : '?hideZero=1' %>"
+           class="px-3 py-1.5 rounded-lg border text-xs font-semibold <%= hideZero ? 'bg-amber-100 border-amber-400 text-amber-900' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50' %>">
+          <%= hideZero ? '☑ Skrijemo cene NIČ' : '☐ Skrijemo cene NIČ' %>
+        </a>
+      <% } %>
+    </div>
+
+    <% if (!isNew) { %>
+      <div class="text-xs text-slate-500">
+        Vrstic: <span class="font-bold text-slate-800"><%= vrstice.length %></span>
+      </div>
+    <% } %>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Glava cenika (CENIKGL — vsa polja iz DialogCenikGl) -->
+  <form id="cenikGlForm" method="POST" action="/moduli/ceniki/glava/save"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+    <input type="hidden" name="_origCenikId" value="<%= isNew ? '' : glava.CENIK_ID %>" />
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <!-- Cenik ID -->
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cenik</label>
+        <input type="text" value="<%= isNew ? '(samodejno)' : glava.CENIK_ID %>" readonly
+               class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-700" />
+      </div>
+
+      <!-- Datum -->
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum *</label>
+        <input type="date" name="DATUM" value="<%= glava.DATUM_ISO || '' %>" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <!-- Naziv -->
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv * (max 20)</label>
+        <input type="text" name="NAZIV" value="<%= glava.NAZIV || '' %>" maxlength="20" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <!-- Strm + F2 + Naziv strm -->
+      <div class="md:col-span-5">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Strm * (F2 iskanje)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="STROSKOVNO_ID" x-model="strmId" x-ref="strmInput" required
+                 @keydown.f2.prevent="openLookup('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'strmInput')"
+                 class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openLookup('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'strmInput')"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+            F2
+          </button>
+          <input type="text" x-model="strmNaziv" readonly placeholder="Naziv stroškovnega mesta..."
+                 class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <!-- Opis -->
+      <div class="md:col-span-5 row-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Opis (max 240)</label>
+        <textarea name="OPISCENIKA" rows="3" maxlength="240"
+                  class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"><%= glava.OPISCENIKA || '' %></textarea>
+      </div>
+
+      <!-- Reklama 1 / 2 / 3 -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Dodaten izpis na računu (Reklama 1)</label>
+        <input type="text" name="REKLAMA1" value="<%= glava.REKLAMA1 || '' %>" maxlength="40"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">2. del (Reklama 2)</label>
+        <input type="text" name="REKLAMA2" value="<%= glava.REKLAMA2 || '' %>" maxlength="40"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <!-- Datum spremembe / oseba + 3. del -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum spremembe / Oseba</label>
+        <input type="text" readonly
+               value="<%= [glava.UPDATE_DATUM_SLO, glava.UPDATE_OSEBA].filter(Boolean).join('   ') %>"
+               class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-600" />
+      </div>
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">3. del (Reklama 3)</label>
+        <input type="text" name="REKLAMA3" value="<%= glava.REKLAMA3 || '' %>" maxlength="40"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+      <!-- Tip cenika -->
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tip cenika</label>
+        <select name="TIP_CENIKA" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% options.tipCenika.forEach(function(opt) { %>
+            <option value="<%= opt.value %>" <%= Number(glava.TIP_CENIKA || 1) === Number(opt.value) ? 'selected' : '' %>>
+              <%= opt.label %>
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <!-- Partner (opcijsko + F2) -->
+      <div class="md:col-span-5">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Partner (opcijsko, F2 iskanje)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="PARTNER_ID" x-model="partnerId" x-ref="partnerInput"
+                 @keydown.f2.prevent="openLookup('partner', 'Iskanje partnerja', 'partner', 'partnerInput')"
+                 class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openLookup('partner', 'Iskanje partnerja', 'partner', 'partnerInput')"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+            F2
+          </button>
+          <input type="text" x-model="partnerNaziv" readonly placeholder="Naziv partnerja..."
+                 class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <!-- Tabela vrstic cenika (CENIKVR) -->
+  <% if (!isNew) { %>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">Vrstice cenika (CENIKVR)</h2>
+        <span class="text-[11px] text-slate-500">Kliknite »Uredi« za urejanje cen, krmilnih polj in paketne sestave (CENIKVR_VR).</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-2.5 py-2 text-left font-semibold w-28">Akcije</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Nivo 4</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Plu</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Naziv</th>
+              <th class="px-2.5 py-2 text-right font-semibold">EM</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Naziv EM</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Cena 1</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Cena 2</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Izvor. strm ID</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Prihodek Strm</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Paket</th>
+              <th class="px-2.5 py-2 text-center font-semibold">RECEPT</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Sestava</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!vrstice.length) { %>
+              <tr>
+                <td colspan="13" class="px-4 py-8 text-center text-slate-400">Cenik še nima vrstic. Kliknite »+ Nova vrstica«.</td>
+              </tr>
+            <% } %>
+            <% vrstice.forEach(function(v) { %>
+              <tr class="hover:bg-blue-50/60 transition-colors">
+                <td class="px-2.5 py-1.5 whitespace-nowrap flex items-center gap-1">
+                  <a href="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/<%= v.NIVO4_ID %>"
+                     class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">
+                    Uredi
+                  </a>
+                  <form method="POST" action="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/delete" class="inline"
+                        data-confirm="Ali res želite izbrisati vrstico [<%= v.NIVO4_ID %>] (vključno z njeno paketno sestavo)?"
+                        data-confirm-title="Brisanje vrstice cenika"
+                        data-confirm-danger="1"
+                        data-confirm-ok="Izbriši">
+                    <input type="hidden" name="NIVO4_ID" value="<%= v.NIVO4_ID %>" />
+                    <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
+                      Briši
+                    </button>
+                  </form>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-semibold text-slate-900"><%= v.NIVO4_ID %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= v.PLU ?? '' %></td>
+                <td class="px-2.5 py-1.5 font-medium text-slate-900"><%= v.NAZIV || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= v.EM_ID ?? '' %></td>
+                <td class="px-2.5 py-1.5 text-slate-700"><%= v.EM_NAZIV || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-semibold text-slate-900"><%= Number(v.CENA1 || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= Number(v.CENA2 || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= v.IZVOR_STRM_ID ?? '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= v.IZVOR_PRIHODEK_ID ?? '' %></td>
+                <td class="px-2.5 py-1.5">
+                  <% if (Number(v.PAKET || 0) > 0) { %>
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-semibold"><%= v.PAKET_LABEL %></span>
+                  <% } else { %>
+                    <span class="text-slate-400">Normal</span>
+                  <% } %>
+                </td>
+                <td class="px-2.5 py-1.5 text-center font-semibold <%= v.RECEPT_LABEL === 'Da' ? 'text-emerald-700' : 'text-slate-400' %>">
+                  <%= v.RECEPT_LABEL %>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono <%= v.SESTAVA_CNT > 0 ? 'font-bold text-indigo-700' : 'text-slate-400' %>">
+                  <%= v.SESTAVA_CNT %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- Modal: Kopiraj cenik -->
+  <% if (!isNew) { %>
+    <div x-show="copyModalOpen" x-cloak class="fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden" @click.away="copyModalOpen = false">
+        <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+          <h3 class="text-sm font-bold">Kopiraj cenik [<%= glava.CENIK_ID %>]</h3>
+          <button type="button" @click="copyModalOpen = false" class="text-slate-300 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+        </div>
+        <form method="POST" action="/moduli/ceniki/<%= glava.CENIK_ID %>/kopiraj" class="p-4 space-y-3">
+          <p class="text-xs text-slate-600">Kopira glavo (CENIKGL), vse vrstice (CENIKVR) in paketne sestave (CENIKVR_VR).</p>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ciljno stroškovno mesto (F2) *</label>
+            <div class="flex gap-1.5">
+              <input type="text" name="targetStrmId" x-model="copyStrmId" x-ref="copyStrmInput" required
+                     @keydown.f2.prevent="openLookup('strm', 'Iskanje ciljnega STRM', 'copyStrm', 'copyStrmInput')"
+                     class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+              <button type="button" @click="openLookup('strm', 'Iskanje ciljnega STRM', 'copyStrm', 'copyStrmInput')"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              <input type="text" x-model="copyStrmNaziv" readonly class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nov datum *</label>
+              <input type="date" name="targetDatum" value="<%= glava.DATUM_ISO %>" required class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nov naziv * (max 20)</label>
+              <input type="text" name="targetNaziv" value="<%= glava.NAZIV %>" maxlength="20" required class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Faktor Cena 1 (privzeto 1)</label>
+              <input type="text" name="faktor1" value="1" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Faktor Cena 2 (privzeto 1)</label>
+              <input type="text" name="faktor2" value="1" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" @click="copyModalOpen = false" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">Prekliči</button>
+            <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">Kopiraj cenik</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  <% } %>
+</div>

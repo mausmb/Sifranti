@@ -1,0 +1,115 @@
+<div class="max-w-7xl mx-auto px-4 py-4 space-y-4">
+  <!-- Glava in glavni gumbi levo zgoraj (UI standard) -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/ceniki/nov" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">
+        + Nov cenik
+      </a>
+      <a href="/moduli/ceniki"
+         class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= mode === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        Vsi ceniki
+      </a>
+      <a href="/moduli/ceniki/aktivni"
+         class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= mode === 'active' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        Aktivni ceniki
+      </a>
+      <a href="/moduli/ceniki/export.csv?mode=<%= mode %>&datum=<%= encodeURIComponent(datumIso || '') %>&q=<%= encodeURIComponent(q || '') %>"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Izvoz CSV
+      </a>
+    </div>
+
+    <div class="text-xs text-slate-500 font-medium">
+      Prikazanih: <span class="font-bold text-slate-800"><%= rows.length %></span> (razvrščeno: Datum DESC, Šifra DESC)
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Filter vrstica (datum za Aktivne cenike + strežniško iskanje) -->
+  <form method="GET" action="<%= mode === 'active' ? '/moduli/ceniki/aktivni' : '/moduli/ceniki' %>"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-end gap-3">
+    <% if (mode === 'active') { %>
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aktivni na datum</label>
+        <input type="date" name="datum" value="<%= datumIso %>"
+               class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+    <% } %>
+    <div class="flex-1 min-w-[220px]">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskanje (šifra, naziv, STRM, opis)</label>
+      <input type="text" name="q" value="<%= q %>" placeholder="Vpišite iskalni niz..."
+             class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        Osveži
+      </button>
+      <% if (q) { %>
+        <a href="<%= mode === 'active' ? '/moduli/ceniki/aktivni?datum=' + encodeURIComponent(datumIso) : '/moduli/ceniki' %>"
+           class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs text-slate-700">
+          Počisti
+        </a>
+      <% } %>
+    </div>
+  </form>
+
+  <!-- Tabela cenikov z univerzalnim iskanjem po vseh stolpcih (ros-grid-filter.js) -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold w-24">Akcije</th>
+            <th class="px-3 py-2 text-right font-semibold">Cenik ID</th>
+            <th class="px-3 py-2 text-left font-semibold">Datum</th>
+            <th class="px-3 py-2 text-left font-semibold">Naziv</th>
+            <th class="px-3 py-2 text-right font-semibold">STRM</th>
+            <th class="px-3 py-2 text-left font-semibold">Naziv STRM</th>
+            <th class="px-3 py-2 text-left font-semibold">Tip cenika</th>
+            <th class="px-3 py-2 text-right font-semibold">Partner</th>
+            <th class="px-3 py-2 text-left font-semibold">Zadnja sprememba</th>
+            <th class="px-3 py-2 text-left font-semibold">Opis</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (!rows.length) { %>
+            <tr>
+              <td colspan="10" class="px-4 py-8 text-center text-slate-400">Ni najdenih cenikov.</td>
+            </tr>
+          <% } %>
+          <% rows.forEach(function(r) { %>
+            <tr class="hover:bg-blue-50/60 transition-colors">
+              <td class="px-3 py-1.5 whitespace-nowrap">
+                <a href="/moduli/ceniki/<%= r.CENIK_ID %>"
+                   class="inline-flex items-center px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">
+                  Odpri
+                </a>
+              </td>
+              <td class="px-3 py-1.5 text-right font-mono font-semibold text-slate-900">
+                <a href="/moduli/ceniki/<%= r.CENIK_ID %>" class="hover:underline"><%= r.CENIK_ID %></a>
+              </td>
+              <td class="px-3 py-1.5 whitespace-nowrap font-mono"><%= r.DATUM_SLO %></td>
+              <td class="px-3 py-1.5 font-semibold text-slate-900"><%= r.NAZIV || '' %></td>
+              <td class="px-3 py-1.5 text-right font-mono"><%= r.STROSKOVNO_ID %></td>
+              <td class="px-3 py-1.5"><%= r.STRMNAZIV || '' %></td>
+              <td class="px-3 py-1.5">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium <%= Number(r.TIP_CENIKA) === 2 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700' %>">
+                  <%= r.TIP_CENIKA_LABEL %>
+                </span>
+              </td>
+              <td class="px-3 py-1.5 text-right font-mono text-slate-600"><%= r.PARTNER_ID || '' %></td>
+              <td class="px-3 py-1.5 whitespace-nowrap text-slate-500 font-mono text-[11px]"><%= r.UPDATE_DATUM_SLO || '' %></td>
+              <td class="px-3 py-1.5 text-slate-600 max-w-xs truncate" title="<%= r.OPISCENIKA || '' %>"><%= r.OPISCENIKA || '' %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

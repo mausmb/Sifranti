@@ -19,13 +19,17 @@ const rosSkupni = require('@ros/skupni');
 const rosUiAssets = require('@ros/ui-assets');
 
 const { initSifrantiConfig } = require('./config/bootConfig');
+const { filterMenuForUser, getMenuDefinitionsForPrioritete } = require('./config/menuConfig');
 const {
   SIFRANTI_CATEGORIES,
   ALL_SIFRANTI_DEFINITIONS,
+  getSifrantBySlug,
   getSifrantiByCategory
 } = require('./services/sifrantiCatalog');
 const setupRoutes = require('./routes/setupRoutes');
 const { createNivo4ModuleRoutes } = require('./modules/nivo4/nivo4ModuleRoutes');
+const { createReceptureRoutes } = require('./modules/recepture/receptureRoutes');
+const { createCenikiRoutes } = require('./modules/ceniki/cenikiRoutes');
 
 function createApp(options = {}) {
   if (!options.skipConfigInit) {
@@ -102,9 +106,11 @@ function createApp(options = {}) {
   app.use((req, res, next) => {
     res.locals.user = req.session?.user || null;
     res.locals.currentPath = req.path;
+    res.locals.currentUrl = req.originalUrl;
     res.locals.basePath = localConfig.getBasePath() || '';
     res.locals.categories = SIFRANTI_CATEGORIES;
     res.locals.totalSifrantiCount = ALL_SIFRANTI_DEFINITIONS.length;
+    res.locals.sidebarMenu = filterMenuForUser(req.session?.user);
     res.locals.dbStatuses = dbManager.getPoolStatus();
     next();
   });
@@ -152,8 +158,19 @@ function createApp(options = {}) {
     })
   );
 
-  // Domača nadzorna plošča vseh šifrantov (po kategorijah + hitro iskanje)
+  // Naslovna stran (levi meni + pregledna vstopna stran po prioritetah uporabnika)
   app.get('/', (req, res) => {
+    const selectedCategory = String(req.query.kat || '').trim().toLowerCase();
+    if (selectedCategory) {
+      return res.redirect(`/register?kat=${encodeURIComponent(selectedCategory)}`);
+    }
+    return res.render('dashboard/home', {
+      title: 'ROS Šifranti — Naslovna stran'
+    });
+  });
+
+  // Centralni register vseh šifrantov (po kategorijah + hitro iskanje)
+  app.get('/register', (req, res) => {
     const selectedCategory = String(req.query.kat || '').trim().toLowerCase();
     res.render('dashboard/index', {
       title: 'ROS Šifranti — Centralni register',
@@ -164,16 +181,21 @@ function createApp(options = {}) {
 
   // Kompleksni moduli (ločeni od standardnega pregleda/izbora šifranta!)
   app.use('/moduli/nivo4', createNivo4ModuleRoutes());
+  app.use('/moduli/recepture', createReceptureRoutes());
+  app.use('/moduli/ceniki', createCenikiRoutes());
 
   // Centralni pogon za vse šifrante (vsi znani šifranti prek @ros/skupni)
+  app.get('/sifranti', (_req, res) => res.redirect('/register'));
+
   const sifrantiService = rosSkupni.createSharedSifrantiService({
-    definitions: ALL_SIFRANTI_DEFINITIONS,
+    getDefBySlug: getSifrantBySlug,
     defaultDb: 'GASTRO'
   });
   app.use(
     '/sifranti',
     rosSkupni.createSharedSifrantiRoutes({
       service: sifrantiService,
+      getDefBySlug: getSifrantBySlug,
       basePath: '/sifranti',
       overviewTitle: 'Centralni šifranti',
       overviewSubtitle: 'Vsi šifranti ROS aplikacij (Splošni, Artikli/NIVO, Nabava, Fakture, CRM)'
@@ -188,6 +210,17 @@ function createApp(options = {}) {
     return res.status(403).send('Dostop do nastavitev prioritet je dovoljen samo skrbnikom (XXL).');
   };
   app.use(
+    '/admin/ini',
+    requireAdmin,
+    rosSkupni.createSharedIniRoutes({
+      appTitle: 'ROS Web Šifranti',
+      basePath: '/admin/ini',
+      tableName: 'SIFRANTIINI',
+      setupUrl: '/setup'
+    })
+  );
+
+  app.use(
     '/admin/prioritete',
     requireAdmin,
     rosSkupni.createSharedPrioriteteRoutes({
@@ -196,15 +229,7 @@ function createApp(options = {}) {
       authDb: 'DBRECEPC',
       allowMenuSync: false,
       getProjektId: () => Number(iniService.getParams().projektNo || 90),
-      menuDefinitions: [
-        { name: 'mnuSifrantiDomov', caption: 'Centralni register šifrantov' },
-        { name: 'mnuSifrantiSplosni', caption: 'Splošni šifranti (@ros/skupni)' },
-        { name: 'mnuNivo4Pregled', caption: 'NIVO4 — Pregled in izbor' },
-        { name: 'mnuNivo4Vnos', caption: 'NIVO4 — Kompleksni vnos (posebna pravila)' },
-        { name: 'mnuSifrantiNabava', caption: 'Šifranti Naročila / Nabava' },
-        { name: 'mnuSifrantiFakture', caption: 'Šifranti Fakturiranje' },
-        { name: 'mnuSifrantiCrm', caption: 'Šifranti CRM / Program zvestobe' }
-      ]
+      menuDefinitions: getMenuDefinitionsForPrioritete()
     })
   );
 

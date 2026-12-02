@@ -1,0 +1,715 @@
+<script>
+  window.__cenikVrState = <%- JSON.stringify({
+    isEdit,
+    cenikId: glava.CENIK_ID,
+    glavaStrmId: glava.STROSKOVNO_ID,
+    vrstica: {
+      NIVO4_ID: vrstica.NIVO4_ID ?? '',
+      NAZIV: vrstica.NAZIV ?? '',
+      NAZIV_ZA_RAC: vrstica.NAZIV_ZA_RAC ?? '',
+      PLU: vrstica.PLU ?? '',
+      EM_ID: vrstica.EM_ID ?? '',
+      EM_NAZIV: vrstica.EM_NAZIV ?? '',
+      TARIFA_ID: vrstica.TARIFA_ID ?? '',
+      DAVEK_PROC: vrstica.DAVEK_PROC ?? 0,
+      VALUTA1_ID: vrstica.VALUTA1_ID ?? 978,
+      CENA1: vrstica.CENA1 ?? 0,
+      VALUTA2_ID: vrstica.VALUTA2_ID ?? 978,
+      CENA2: vrstica.CENA2 ?? 0,
+      VRSTA_CENE: vrstica.VRSTA_CENE ?? '03',
+      VALUTA4_ID: vrstica.VALUTA4_ID ?? 0,
+      CENA4: vrstica.CENA4 ?? 0,
+      IZVOR_STRM_ID: vrstica.IZVOR_STRM_ID ?? glava.STROSKOVNO_ID ?? '',
+      IZVOR_STRM_NAZIV: vrstica.IZVOR_STRM_NAZIV ?? '',
+      IZVOR_PRIHODEK_ID: vrstica.IZVOR_PRIHODEK_ID ?? glava.STROSKOVNO_ID ?? '',
+      IZVOR_PRIHODEK_NAZIV: vrstica.IZVOR_PRIHODEK_NAZIV ?? '',
+      NACIN_PRODAJE: vrstica.NACIN_PRODAJE ?? 0,
+      NACIN_PRODAJE_LABEL: vrstica.NACIN_PRODAJE_LABEL ?? '',
+      PAKET: vrstica.PAKET ?? 0,
+      DATUM_ISO: vrstica.DATUM_ISO ?? glava.DATUM_ISO ?? '',
+      TISKALNIK: vrstica.TISKALNIK ?? 0,
+      BAZENITEM: vrstica.BAZENITEM ?? '',
+      WEBP: vrstica.WEBP === null || vrstica.WEBP === undefined ? '' : String(vrstica.WEBP)
+    },
+    sestavaRows: sestava || []
+  }).replace(/</g, '\\u003c') %>;
+
+  function cenikVrApp() {
+    const init = window.__cenikVrState;
+    const parseDec = (v) => {
+      const n = Number(String(v ?? '0').trim().replace(',', '.'));
+      return Number.isFinite(n) ? n : 0;
+    };
+    return {
+      isEdit: init.isEdit,
+      cenikId: init.cenikId,
+      glavaStrmId: init.glavaStrmId,
+      vr: { ...init.vrstica },
+
+      // Modal paketne sestave (DialogCenikVrVr)
+      sestavaModalOpen: false,
+      sestavaIsEdit: false,
+      sf: {
+        _origSestavaNivo4Id: '',
+        NIVO4_ID: '',
+        NAZIV: '',
+        VRSTA_CENE: '03',
+        POLNJENJE: '',
+        POPUST_DANE: 0,
+        IZVOR_STRM_ID: init.vrstica.IZVOR_STRM_ID || init.glavaStrmId || '',
+        IZVOR_PRIHODEK_ID: init.vrstica.IZVOR_PRIHODEK_ID || init.glavaStrmId || '',
+        ZAP_MESTO: '',
+        KOLICINA: 1,
+        VALUTA1_ID: init.vrstica.VALUTA1_ID || 978,
+        CENA1: 0,
+        PRODAJNA_CENA1: 0,
+        VALUTA2_ID: init.vrstica.VALUTA2_ID || 978,
+        CENA2: 0,
+        PRODAJNA_CENA2: 0
+      },
+
+      get sfSkupaj1() {
+        return (parseDec(this.sf.KOLICINA) * parseDec(this.sf.CENA1)).toFixed(4);
+      },
+      get sfSkupaj2() {
+        return (parseDec(this.sf.KOLICINA) * parseDec(this.sf.CENA2)).toFixed(4);
+      },
+
+      openNewSestava() {
+        this.sestavaIsEdit = false;
+        this.sf = {
+          _origSestavaNivo4Id: '',
+          NIVO4_ID: '',
+          NAZIV: '',
+          VRSTA_CENE: this.vr.VRSTA_CENE || '03',
+          POLNJENJE: '',
+          POPUST_DANE: 0,
+          IZVOR_STRM_ID: this.vr.IZVOR_STRM_ID || this.glavaStrmId || '',
+          IZVOR_PRIHODEK_ID: this.vr.IZVOR_PRIHODEK_ID || this.glavaStrmId || '',
+          ZAP_MESTO: '',
+          KOLICINA: 1,
+          VALUTA1_ID: this.vr.VALUTA1_ID || 978,
+          CENA1: 0,
+          PRODAJNA_CENA1: 0,
+          VALUTA2_ID: this.vr.VALUTA2_ID || 978,
+          CENA2: 0,
+          PRODAJNA_CENA2: 0
+        };
+        this.sestavaModalOpen = true;
+        this.$nextTick(() => {
+          if (this.$refs.sfNivo4Input) this.$refs.sfNivo4Input.focus();
+        });
+      },
+
+      openEditSestava(idx) {
+        const row = init.sestavaRows[idx];
+        if (!row) return;
+        this.sestavaIsEdit = true;
+        this.sf = {
+          _origSestavaNivo4Id: row.NIVO4_ID,
+          NIVO4_ID: row.NIVO4_ID,
+          NAZIV: row.NAZIV || '',
+          VRSTA_CENE: row.VRSTA_CENE || '03',
+          POLNJENJE: row.POLNJENJE ?? '',
+          POPUST_DANE: Number(row.POPUST_DANE || 0) ? 1 : 0,
+          IZVOR_STRM_ID: row.IZVOR_STRM_ID ?? '',
+          IZVOR_PRIHODEK_ID: row.IZVOR_PRIHODEK_ID ?? '',
+          ZAP_MESTO: row.ZAP_MESTO ?? '',
+          KOLICINA: row.KOLICINA ?? 1,
+          VALUTA1_ID: row.VALUTA1_ID ?? 978,
+          CENA1: row.CENA1 ?? 0,
+          PRODAJNA_CENA1: row.PRODAJNA_CENA1 ?? 0,
+          VALUTA2_ID: row.VALUTA2_ID ?? 978,
+          CENA2: row.CENA2 ?? 0,
+          PRODAJNA_CENA2: row.PRODAJNA_CENA2 ?? 0
+        };
+        this.sestavaModalOpen = true;
+        this.$nextTick(() => {
+          if (this.$refs.sfKolInput) {
+            this.$refs.sfKolInput.focus();
+            this.$refs.sfKolInput.select();
+          }
+        });
+      },
+
+      async fetchNivo4Autofill(nivo4Id) {
+        const id = parseInt(String(nivo4Id || '').trim(), 10);
+        if (!id || id <= 0) return;
+        try {
+          const res = await fetch('/moduli/ceniki/api/' + this.cenikId + '/nivo4-info/' + id);
+          const data = await res.json();
+          if (data.ok && data.item) {
+            const it = data.item;
+            this.vr.NIVO4_ID = it.NIVO4_ID;
+            this.vr.NAZIV = it.NAZIV || '';
+            this.vr.NAZIV_ZA_RAC = it.NAZIV_ZA_RAC || '';
+            this.vr.PLU = it.PLU ?? '';
+            this.vr.EM_ID = it.EM_ID ?? '';
+            this.vr.EM_NAZIV = it.EM_NAZIV || '';
+            this.vr.TARIFA_ID = it.TARIFA_ID ?? '';
+            this.vr.DAVEK_PROC = it.DAVEK_PROC ?? 0;
+            this.vr.NACIN_PRODAJE = it.NACIN_PRODAJE ?? 0;
+            this.vr.NACIN_PRODAJE_LABEL = it.NACIN_PRODAJE_LABEL || '';
+            this.vr.PAKET = it.PAKET ?? 0;
+            this.vr.VALUTA4_ID = it.VALUTA4_ID ?? 0;
+            if (it.IZVOR_STRM_ID) this.vr.IZVOR_STRM_ID = it.IZVOR_STRM_ID;
+            if (it.IZVOR_PRIHODEK_ID) this.vr.IZVOR_PRIHODEK_ID = it.IZVOR_PRIHODEK_ID;
+          }
+        } catch (_) {}
+      },
+
+      openLookup(mode, type, title, target, returnRef) {
+        const opts = {
+          type,
+          title,
+          returnFocusEl: returnRef && this.$refs[returnRef] ? this.$refs[returnRef] : null,
+          onSelect: async (item) => {
+            const id = item.ID ?? item.id ?? '';
+            const naziv = item.NAZIV ?? item.naziv ?? '';
+            const extra = item.EXTRA ?? '';
+
+            if (target === 'vrNivo4') {
+              this.vr.NIVO4_ID = id;
+              await this.fetchNivo4Autofill(id);
+            } else if (target === 'vrTarifa') {
+              this.vr.TARIFA_ID = id;
+              this.vr.DAVEK_PROC = parseDec(extra);
+            } else if (target === 'vrIzvorStrm') {
+              this.vr.IZVOR_STRM_ID = id;
+              this.vr.IZVOR_STRM_NAZIV = naziv;
+            } else if (target === 'vrPrihodekStrm') {
+              this.vr.IZVOR_PRIHODEK_ID = id;
+              this.vr.IZVOR_PRIHODEK_NAZIV = naziv;
+            } else if (target === 'sfNivo4') {
+              this.sf.NIVO4_ID = id;
+              this.sf.NAZIV = naziv;
+              this.sf.PRODAJNA_CENA1 = item.CENA1 ?? 0;
+              this.sf.PRODAJNA_CENA2 = item.CENA2 ?? 0;
+              if (!this.sestavaIsEdit) {
+                this.sf.CENA1 = item.CENA1 ?? 0;
+                this.sf.CENA2 = item.CENA2 ?? 0;
+                this.sf.VALUTA1_ID = item.VALUTA1_ID || this.vr.VALUTA1_ID || 978;
+                this.sf.VALUTA2_ID = item.VALUTA2_ID || this.vr.VALUTA2_ID || 978;
+                this.sf.VRSTA_CENE = item.VRSTA_CENE || '03';
+                this.sf.POLNJENJE = item.POLNJENJE ?? '';
+                if (item.IZVOR_STRM_ID) this.sf.IZVOR_STRM_ID = item.IZVOR_STRM_ID;
+                if (item.IZVOR_PRIHODEK_ID) this.sf.IZVOR_PRIHODEK_ID = item.IZVOR_PRIHODEK_ID;
+              }
+            } else if (target === 'sfIzvorStrm') {
+              this.sf.IZVOR_STRM_ID = id;
+            } else if (target === 'sfPrihodekStrm') {
+              this.sf.IZVOR_PRIHODEK_ID = id;
+            }
+            this.$nextTick(() => {
+              if (returnRef && this.$refs[returnRef]) this.$refs[returnRef].focus();
+            });
+          }
+        };
+
+        if (mode === 'cenikvr') {
+          opts.url = '/moduli/ceniki/api/' + this.cenikId + '/cenikvr-lookup?exclude=' + encodeURIComponent(this.vr.NIVO4_ID || 0);
+        } else if (type === 'nivo4') {
+          opts.context = 'cenik';
+        }
+        window.rosOpenF2Lookup(opts);
+      }
+    };
+  }
+</script>
+
+<div class="max-w-7xl mx-auto px-4 py-4 space-y-4" x-data="cenikVrApp()">
+  <!-- Zgornja orodna vrstica (levo zgoraj) -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/ceniki/<%= glava.CENIK_ID %>"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ← Nazaj na cenik [<%= glava.CENIK_ID %>]
+      </a>
+      <button type="submit" form="cenikVrForm"
+              class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+        ✓ Dalje (shrani in nazaj)
+      </button>
+      <button type="submit" form="cenikVrForm" name="stayOnPage" value="1"
+              class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+        Shrani in ostani
+      </button>
+      <template x-if="vr.NIVO4_ID">
+        <a :href="'/moduli/nivo4/vnos/' + vr.NIVO4_ID" target="_blank"
+           class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+          Nivo4
+        </a>
+      </template>
+      <template x-if="vr.NIVO4_ID">
+        <a :href="'/moduli/recepture/' + vr.NIVO4_ID" target="_blank"
+           class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+          🍲 Receptura
+        </a>
+      </template>
+    </div>
+
+    <div class="text-xs text-slate-600">
+      Cenik: <span class="font-bold text-slate-900"><%= glava.CENIK_ID %> — <%= glava.NAZIV %></span>
+      (<span class="font-mono"><%= glava.STROSKOVNO_ID %></span> <%= glava.STRMNAZIV %>)
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Obrazec vrstice CENIKVR (vsa polja iz DialogCenikVr) -->
+  <form id="cenikVrForm" method="POST" action="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/save"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
+    <input type="hidden" name="_origNivo4Id" value="<%= isEdit ? vrstica.NIVO4_ID : '' %>" />
+
+    <!-- Sekcija 1: Artikel (Nivo4, Naziv, Kratek naziv, PLU, EM, Tarifa) -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pb-3 border-b border-slate-100">
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nivo4 * (F2 iskanje)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="NIVO4_ID" x-model="vr.NIVO4_ID" x-ref="vrNivo4Input" required
+                 @blur="fetchNivo4Autofill(vr.NIVO4_ID)"
+                 @keydown.f2.prevent="openLookup('shared', 'nivo4', 'Iskanje artikla (NIVO4)', 'vrNivo4', 'vrNivo4Input')"
+                 class="flex-1 border border-amber-400 bg-yellow-100 text-slate-900 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold" />
+          <button type="button"
+                  @click="openLookup('shared', 'nivo4', 'Iskanje artikla (NIVO4)', 'vrNivo4', 'vrNivo4Input')"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+            F2
+          </button>
+        </div>
+      </div>
+
+      <div class="md:col-span-5">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv * (max 50)</label>
+        <input type="text" name="NAZIV" x-model="vr.NAZIV" maxlength="50" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kratek naziv * (max 20)</label>
+        <input type="text" name="NAZIV_ZA_RAC" x-model="vr.NAZIV_ZA_RAC" maxlength="20" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Plu</label>
+        <input type="text" name="PLU" x-model="vr.PLU"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Enota mere</label>
+        <div class="flex gap-1.5">
+          <input type="text" x-model="vr.EM_ID" readonly class="w-16 border border-slate-200 bg-slate-100 rounded-lg px-2 py-1.5 text-xs font-mono text-right" />
+          <input type="text" x-model="vr.EM_NAZIV" readonly class="flex-1 border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs" />
+        </div>
+      </div>
+
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tarifa (F2) / Davek %</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="TARIFA_ID" x-model="vr.TARIFA_ID" x-ref="vrTarifaInput"
+                 @keydown.f2.prevent="openLookup('shared', 'tarifa', 'Iskanje davčne tarife', 'vrTarifa', 'vrTarifaInput')"
+                 class="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openLookup('shared', 'tarifa', 'Iskanje davčne tarife', 'vrTarifa', 'vrTarifaInput')"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+            F2
+          </button>
+          <input type="text" :value="vr.DAVEK_PROC + ' %'" readonly
+                 class="w-24 border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-right" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Sekcija 2: Cene (Valuta 1 / Cena 1, Valuta 2 / Cena 2, Vrsta cene) -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pb-3 border-b border-slate-100">
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Valuta 1</label>
+        <input type="text" name="VALUTA1_ID" x-model="vr.VALUTA1_ID"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono text-right bg-white" />
+      </div>
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cena 1 (vejica ali pika)</label>
+        <input type="text" name="CENA1" x-model="vr.CENA1"
+               class="w-full border border-amber-400 bg-yellow-100 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-right" />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Valuta 2</label>
+        <input type="text" name="VALUTA2_ID" x-model="vr.VALUTA2_ID"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono text-right bg-white" />
+      </div>
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cena 2</label>
+        <input type="text" name="CENA2" x-model="vr.CENA2"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono text-right bg-white" />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta cene</label>
+        <input type="text" name="VRSTA_CENE" x-model="vr.VRSTA_CENE" maxlength="3"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+    </div>
+
+    <!-- Sekcija 3: Krmilni podatki (Izpis naročila, Skupine, Strošek/Prihodek STRM, Način prodaje, Paket, Datum, MOBILE, ID bazen, Web) -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <!-- Izpis naročila (VALUTA4_ID) -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izpis naročila (VALUTA4_ID)</label>
+        <select name="VALUTA4_ID" x-model="vr.VALUTA4_ID" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% options.izpisNarocila.forEach(function(o) { %>
+            <option value="<%= o.value %>"><%= o.value %> — <%= o.label %></option>
+          <% }); %>
+        </select>
+      </div>
+
+      <!-- Skupine izpisa naročila (CENA4) -->
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Skupine izpisa (CENA4)</label>
+        <select name="CENA4" x-model="vr.CENA4" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% options.skupineIzpisa.forEach(function(o) { %>
+            <option value="<%= o.value %>"><%= o.label %></option>
+          <% }); %>
+        </select>
+      </div>
+
+      <!-- Strošek Strm (IZVOR_STRM_ID + F2) -->
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Strošek Strm (F2)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="IZVOR_STRM_ID" x-model="vr.IZVOR_STRM_ID" x-ref="vrIzvorStrmInput"
+                 @keydown.f2.prevent="openLookup('shared', 'strm', 'Iskanje Strošek STRM', 'vrIzvorStrm', 'vrIzvorStrmInput')"
+                 class="w-24 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openLookup('shared', 'strm', 'Iskanje Strošek STRM', 'vrIzvorStrm', 'vrIzvorStrmInput')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="vr.IZVOR_STRM_NAZIV" readonly class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-[11px]" />
+        </div>
+      </div>
+
+      <!-- Prihodek Strm (IZVOR_PRIHODEK_ID + F2) -->
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Prihodek Strm (F2)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="IZVOR_PRIHODEK_ID" x-model="vr.IZVOR_PRIHODEK_ID" x-ref="vrPrihodekStrmInput"
+                 @keydown.f2.prevent="openLookup('shared', 'strm', 'Iskanje Prihodek STRM', 'vrPrihodekStrm', 'vrPrihodekStrmInput')"
+                 class="w-24 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openLookup('shared', 'strm', 'Iskanje Prihodek STRM', 'vrPrihodekStrm', 'vrPrihodekStrmInput')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="vr.IZVOR_PRIHODEK_NAZIV" readonly class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-[11px]" />
+        </div>
+      </div>
+
+      <!-- Način prodaje (read-only iz NIVO4) -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Način prodaje (NIVO4)</label>
+        <div class="flex gap-1.5">
+          <input type="text" x-model="vr.NACIN_PRODAJE" readonly class="w-14 border border-slate-200 bg-slate-100 rounded-lg px-2 py-1.5 text-xs font-mono text-right" />
+          <input type="text" x-model="vr.NACIN_PRODAJE_LABEL" readonly class="flex-1 border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs" />
+        </div>
+      </div>
+
+      <!-- Paket -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Paket</label>
+        <select name="PAKET" x-model="vr.PAKET" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% options.paket.forEach(function(o) { %>
+            <option value="<%= o.value %>"><%= o.label %></option>
+          <% }); %>
+        </select>
+      </div>
+
+      <!-- Datum spremembe -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum, ura spremembe</label>
+        <input type="date" name="DATUM" x-model="vr.DATUM_ISO"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <!-- Izpis naročila MOBILE (TISKALNIK) -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izpis naročila MOBILE (TISKALNIK)</label>
+        <select name="TISKALNIK" x-model="vr.TISKALNIK" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% options.izpisMobile.forEach(function(o) { %>
+            <option value="<%= o.value %>"><%= o.value %> — <%= o.label %></option>
+          <% }); %>
+        </select>
+      </div>
+
+      <!-- ID bazen (BAZENITEM) -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">ID bazen (BAZENITEM, max 15)</label>
+        <input type="text" name="BAZENITEM" x-model="vr.BAZENITEM" maxlength="15"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+
+      <!-- Web (WEBP) -->
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Web (WEBP)</label>
+        <select name="WEBP" x-model="vr.WEBP" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% options.web.forEach(function(o) { %>
+            <option value="<%= o.value %>"><%= o.label %></option>
+          <% }); %>
+        </select>
+      </div>
+    </div>
+  </form>
+
+  <!-- Paketna sestava (CENIKVR_VR) — prikazana pod vrstico (kot na sliki DialogCenikVr) -->
+  <% if (isEdit) { %>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-xs font-bold text-slate-800 uppercase tracking-wide">Sestava (CENIKVR_VR)</h2>
+          <button type="button" @click="openNewSestava()"
+                  class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer">
+            + Dodaj sestavo
+          </button>
+          <form method="POST" action="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/<%= vrstica.NIVO4_ID %>/sestava/sum" class="inline">
+            <button type="submit"
+                    class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                    title="Prenese skupno S cena1 in S cena2 v CENA1 / CENA2 vrstice cenika">
+              Σ Sum → Cena 1/2
+            </button>
+          </form>
+        </div>
+        <span class="text-[11px] text-slate-600">
+          Vsebina paketne sestave je lahko <strong>samo iz vrstic istega cenika (CENIKVR)</strong>.
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-2.5 py-2 text-left font-semibold w-28">Akcije</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Zap.</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Nivo4</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Naziv</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Kol.</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Cena 1</th>
+              <th class="px-2.5 py-2 text-right font-semibold">C1*Kol. Osnova</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Ddv</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Davek %</th>
+              <th class="px-2.5 py-2 text-right font-semibold">S cena1</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Cena 2</th>
+              <th class="px-2.5 py-2 text-right font-semibold">S cena2</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Izv. strm</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!sestava.length) { %>
+              <tr>
+                <td colspan="13" class="px-4 py-6 text-center text-slate-400">Vrstica nima paketne sestave.</td>
+              </tr>
+            <% } %>
+            <% sestava.forEach(function(s, idx) { %>
+              <tr class="hover:bg-blue-50/60">
+                <td class="px-2.5 py-1.5 whitespace-nowrap flex items-center gap-1">
+                  <button type="button" @click="openEditSestava(<%= idx %>)"
+                          class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer">
+                    Uredi
+                  </button>
+                  <form method="POST" action="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/<%= vrstica.NIVO4_ID %>/sestava/delete" class="inline"
+                        data-confirm="Ali res želite izbrisati postavko [<%= s.NIVO4_ID %>] iz paketne sestave?"
+                        data-confirm-title="Brisanje paketne sestave"
+                        data-confirm-danger="1"
+                        data-confirm-ok="Izbriši">
+                    <input type="hidden" name="NIVO4_ID" value="<%= s.NIVO4_ID %>" />
+                    <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
+                      Briši
+                    </button>
+                  </form>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-500"><%= s.ZAP_MESTO ?? '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-semibold"><%= s.NIVO4_ID %></td>
+                <td class="px-2.5 py-1.5 font-medium text-slate-900"><%= s.NAZIV || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono"><%= Number(s.KOLICINA || 0) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono"><%= Number(s.CENA1 || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= Number(s.OSNOVA || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= Number(s.DDV || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= Number(s.DAVEK_PROC || 0).toFixed(2) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-semibold text-slate-900"><%= Number(s.S_CENA1 || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono"><%= Number(s.CENA2 || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-semibold"><%= Number(s.S_CENA2 || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= s.IZVOR_STRM_ID %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+          <tfoot class="bg-emerald-50 border-t-2 border-emerald-200 font-mono font-bold text-slate-900">
+            <tr>
+              <td colspan="6" class="px-2.5 py-2 text-right text-xs text-emerald-900">SKUPAJ SESTAVA:</td>
+              <td class="px-2.5 py-2 text-right"><%= Number(sestavaTotals.osnova || 0).toFixed(4) %></td>
+              <td class="px-2.5 py-2 text-right"><%= Number(sestavaTotals.ddv || 0).toFixed(4) %></td>
+              <td class="px-2.5 py-2"></td>
+              <td class="px-2.5 py-2 text-right text-emerald-900"><%= Number(sestavaTotals.sCena1 || 0).toFixed(4) %></td>
+              <td class="px-2.5 py-2"></td>
+              <td class="px-2.5 py-2 text-right text-emerald-900"><%= Number(sestavaTotals.sCena2 || 0).toFixed(4) %></td>
+              <td class="px-2.5 py-2"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  <% } else { %>
+    <div class="px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+      Za urejanje paketne sestave (<strong>CENIKVR_VR</strong>) najprej shranite vrstico cenika (kliknite <strong>Shrani in ostani</strong>).
+    </div>
+  <% } %>
+
+  <!-- Modal: Urejanje / dodajanje paketne sestave (DialogCenikVrVr) -->
+  <% if (isEdit) { %>
+    <div x-show="sestavaModalOpen" x-cloak class="fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden">
+        <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+          <h3 class="text-sm font-bold" x-text="sestavaIsEdit ? 'Urejanje paketne sestave (CENIKVR_VR)' : 'Nova postavka paketne sestave (CENIKVR_VR)'"></h3>
+          <button type="button" @click="sestavaModalOpen = false" class="text-slate-300 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+        </div>
+
+        <form method="POST" action="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/<%= vrstica.NIVO4_ID %>/sestava/save" class="p-4 space-y-3">
+          <input type="hidden" name="_origSestavaNivo4Id" x-model="sf._origSestavaNivo4Id" />
+
+          <!-- Nivo4 (samo iz istega CENIKVR!) + Nivo4 v ceniku -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div class="md:col-span-8">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nivo4 * (F2 — samo iz istega CENIKVR!)</label>
+              <div class="flex gap-1.5">
+                <input type="text" name="NIVO4_ID" x-model="sf.NIVO4_ID" x-ref="sfNivo4Input" required
+                       @keydown.f2.prevent="openLookup('cenikvr', 'cenikvr', 'Iskanje artikla v istem ceniku (CENIKVR)', 'sfNivo4', 'sfNivo4Input')"
+                       class="w-28 border border-amber-400 bg-yellow-100 rounded-lg px-2 py-1.5 text-xs font-mono font-bold" />
+                <button type="button"
+                        @click="openLookup('cenikvr', 'cenikvr', 'Iskanje artikla v istem ceniku (CENIKVR)', 'sfNivo4', 'sfNivo4Input')"
+                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+                  F2
+                </button>
+                <input type="text" x-model="sf.NAZIV" readonly placeholder="Naziv artikla iz cenika..."
+                       class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs" />
+              </div>
+            </div>
+
+            <div class="md:col-span-4">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nivo4 v ceniku (paket)</label>
+              <input type="text" value="<%= vrstica.NIVO4_ID %>" readonly
+                     class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-right" />
+            </div>
+          </div>
+
+          <!-- Vrsta cene, Polnjenje, Popust, Izvor. Strm (OBVEZNO > 0!), Prihodek Strm -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div class="md:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta cene</label>
+              <input type="text" name="VRSTA_CENE" x-model="sf.VRSTA_CENE" maxlength="3"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Polnjenje</label>
+              <input type="text" x-model="sf.POLNJENJE" readonly
+                     class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2 py-1.5 text-xs font-mono text-right" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Popust (D/N)</label>
+              <select name="POPUST_DANE" x-model="sf.POPUST_DANE" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                <option value="0">Ne</option>
+                <option value="1">Da</option>
+              </select>
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izvor. Strm * (F2, ≠ 0)</label>
+              <div class="flex gap-1">
+                <input type="text" name="IZVOR_STRM_ID" x-model="sf.IZVOR_STRM_ID" x-ref="sfIzvorStrmInput" required
+                       @keydown.f2.prevent="openLookup('shared', 'strm', 'Iskanje Izvor. STRM', 'sfIzvorStrm', 'sfIzvorStrmInput')"
+                       class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                <button type="button" @click="openLookup('shared', 'strm', 'Iskanje Izvor. STRM', 'sfIzvorStrm', 'sfIzvorStrmInput')"
+                        class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              </div>
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Prihodek Strm (F2)</label>
+              <div class="flex gap-1">
+                <input type="text" name="IZVOR_PRIHODEK_ID" x-model="sf.IZVOR_PRIHODEK_ID" x-ref="sfPrihodekStrmInput"
+                       @keydown.f2.prevent="openLookup('shared', 'strm', 'Iskanje Prihodek STRM', 'sfPrihodekStrm', 'sfPrihodekStrmInput')"
+                       class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                <button type="button" @click="openLookup('shared', 'strm', 'Iskanje Prihodek STRM', 'sfPrihodekStrm', 'sfPrihodekStrmInput')"
+                        class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zap. mesto + Količina -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Zap. mesto</label>
+              <input type="text" name="ZAP_MESTO" x-model="sf.ZAP_MESTO"
+                     class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono text-right" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Količina *</label>
+              <input type="text" name="KOLICINA" x-model="sf.KOLICINA" x-ref="sfKolInput" required
+                     class="w-full border border-amber-400 bg-yellow-100 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-right" />
+            </div>
+          </div>
+
+          <!-- Valuta 1, Cena 1, Prodajna cena 1, Skupaj -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div class="md:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Valuta 1</label>
+              <input type="text" name="VALUTA1_ID" x-model="sf.VALUTA1_ID"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono text-right" />
+            </div>
+            <div class="md:col-span-4">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cena 1 *</label>
+              <input type="text" name="CENA1" x-model="sf.CENA1"
+                     class="w-full border border-amber-400 bg-yellow-100 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-right" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Prodajna cena 1</label>
+              <input type="text" :value="Number(sf.PRODAJNA_CENA1 || 0).toFixed(4)" readonly
+                     class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-right" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Skupaj (1)</label>
+              <input type="text" :value="sfSkupaj1" readonly
+                     class="w-full border border-slate-200 bg-emerald-50 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-right text-emerald-900" />
+            </div>
+          </div>
+
+          <!-- Valuta 2, Cena 2, Prodajna cena 2, Skupaj -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div class="md:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Valuta 2</label>
+              <input type="text" name="VALUTA2_ID" x-model="sf.VALUTA2_ID"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono text-right" />
+            </div>
+            <div class="md:col-span-4">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cena 2</label>
+              <input type="text" name="CENA2" x-model="sf.CENA2"
+                     class="w-full border border-amber-400 bg-yellow-100 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-right" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Prodajna cena 2</label>
+              <input type="text" :value="Number(sf.PRODAJNA_CENA2 || 0).toFixed(4)" readonly
+                     class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-right" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Skupaj (2)</label>
+              <input type="text" :value="sfSkupaj2" readonly
+                     class="w-full border border-slate-200 bg-emerald-50 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-right text-emerald-900" />
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" @click="sestavaModalOpen = false"
+                    class="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">
+              Preklic
+            </button>
+            <button type="submit"
+                    class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
+              ✓ Dalje (shrani sestavo)
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  <% } %>
+</div>
