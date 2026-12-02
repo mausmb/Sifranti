@@ -1,0 +1,80 @@
+<div class="max-w-7xl mx-auto px-4 py-4">
+  <div class="mb-3">
+    <h1 class="text-xl font-bold text-slate-800">Centralni register šifrantov (<%= totalSifrantiCount %>)</h1>
+    <p class="text-xs text-slate-500">
+      Enotno urejanje vseh šifrantov za ROS aplikacije (Naročila, Fakture, CRM, Splošni šifranti) + ločeni kompleksni moduli.
+    </p>
+  </div>
+
+  <!-- Glavna orodna vrstica LEVO ZGORAJ (SKILLS.md standard) -->
+  <div class="flex flex-wrap items-center justify-start gap-2 mb-4 pb-3 border-b border-slate-200">
+    <a href="/moduli/nivo4/vnos" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">
+      + Kompleksni vnos NIVO4
+    </a>
+    <a href="/sifranti/nivo4" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
+      NIVO4 — Pregled in izbor
+    </a>
+    <a href="/" class="px-3 py-2 text-xs font-semibold rounded-lg border <%= !selectedCategory ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+      Vse kategorije
+    </a>
+    <% categories.forEach(function(cat) { %>
+      <a
+        href="/?kat=<%= cat.id %>"
+        class="px-3 py-2 text-xs font-semibold rounded-lg border <%= selectedCategory === cat.id ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>"
+      >
+        <%= cat.icon %> <%= cat.title %>
+      </a>
+    <% }); %>
+  </div>
+
+  <!-- Pregledna tabela vseh šifrantov z univerzalnim stolpčnim iskanjem (ros-grid-filter.js) -->
+  <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+    <div class="overflow-x-auto">
+      <table
+        class="min-w-full text-xs divide-y divide-slate-200"
+        data-grid-filter="true"
+        data-grid-id="centralni-register-sifrantov"
+      >
+        <thead class="bg-slate-50">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold text-slate-700" data-no-filter="1">Odpri</th>
+            <th class="px-3 py-2 text-left font-semibold text-slate-700">Kategorija</th>
+            <th class="px-3 py-2 text-left font-semibold text-slate-700">Šifrant</th>
+            <th class="px-3 py-2 text-left font-semibold text-slate-700">Tabela</th>
+            <th class="px-3 py-2 text-left font-semibold text-slate-700">Baza</th>
+            <th class="px-3 py-2 text-left font-semibold text-slate-700">Opis</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% groupedSifranti.forEach(function(group) { %>
+            <% group.items.forEach(function(item) { %>
+              <tr class="hover:bg-slate-50">
+                <td class="px-3 py-2 whitespace-nowrap">
+                  <a
+                    href="/sifranti/<%= item.slug %>"
+                    class="inline-block bg-blue-600 hover:bg-blue-700 text-white font-semibold px-2.5 py-1 rounded"
+                  >
+                    Odpri
+                  </a>
+                  <% if (item.slug === 'nivo4') { %>
+                    <a
+                      href="/moduli/nivo4/vnos"
+                      class="inline-block ml-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-2.5 py-1 rounded"
+                    >
+                      Vnos
+                    </a>
+                  <% } %>
+                </td>
+                <td class="px-3 py-2 text-slate-600 whitespace-nowrap"><%= group.icon %> <%= group.title %></td>
+                <td class="px-3 py-2 font-semibold text-slate-800"><%= item.icon || '' %> <%= item.title %></td>
+                <td class="px-3 py-2 font-mono text-slate-700"><%= item.table %></td>
+                <td class="px-3 py-2 font-mono text-slate-500"><%= item.db || 'GASTRO' %></td>
+                <td class="px-3 py-2 text-slate-500"><%= item.subtitle || '' %></td>
+              </tr>
+            <% }); %>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

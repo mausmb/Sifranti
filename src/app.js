@@ -1,0 +1,225 @@
+'use strict';
+
+const path = require('path');
+const express = require('express');
+const session = require('express-session');
+const helmet = require('helmet');
+const compression = require('compression');
+const ejs = require('ejs');
+const {
+  localConfig,
+  dbManager,
+  iniService,
+  queryRunner,
+  authMiddleware,
+  sessionMiddleware,
+  kronologijaService
+} = require('@ros/core');
+const rosSkupni = require('@ros/skupni');
+const rosUiAssets = require('@ros/ui-assets');
+
+const { initSifrantiConfig } = require('./config/bootConfig');
+const {
+  SIFRANTI_CATEGORIES,
+  ALL_SIFRANTI_DEFINITIONS,
+  getSifrantiByCategory
+} = require('./services/sifrantiCatalog');
+const setupRoutes = require('./routes/setupRoutes');
+const { createNivo4ModuleRoutes } = require('./modules/nivo4/nivo4ModuleRoutes');
+
+function createApp(options = {}) {
+  if (!options.skipConfigInit) {
+    initSifrantiConfig();
+  }
+
+  const app = express();
+  const viewsRoot = path.join(__dirname, '..', 'views');
+  const viewRoots = [viewsRoot, rosSkupni.VIEWS_DIR];
+  const layoutFile = path.join(viewsRoot, 'layouts', 'main.ejs');
+
+  app.set('trust proxy', 1);
+  app.set('views', viewRoots);
+  app.set('view engine', 'ejs');
+  app.set('view cache', false);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: false,
+      strictTransportSecurity: false
+    })
+  );
+  app.use(compression());
+  app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+  app.use(express.json({ limit: '25mb' }));
+
+  // Offline UI knjižnice (@ros/ui-assets: ros-pickers.js, ros-grid-filter.js, chart.js)
+  app.use('/vendor', express.static(rosUiAssets.VENDOR_DIR));
+  app.use(express.static(path.join(__dirname, '..', 'public')));
+
+  // Trajne seje + Keep-Alive + Idle Timeout
+  app.use(sessionMiddleware.createSessionMiddleware({ session, cookieName: 'sifranti.sid' }));
+  app.use(sessionMiddleware.enforceIdleTimeout);
+
+  // Layout middleware (razen auth/*, setup/*, layout: false, hx-request)
+  app.use((req, res, next) => {
+    const origRender = res.render.bind(res);
+    res.render = (view, renderOpts = {}, cb) => {
+      const opts = { ...renderOpts };
+      const skipLayout =
+        opts.layout === false ||
+        Boolean(req.headers['hx-request']) ||
+        String(view).startsWith('auth/') ||
+        String(view).startsWith('setup/');
+      if (skipLayout) {
+        return origRender(view, opts, cb);
+      }
+      return origRender(view, opts, (err, bodyHtml) => {
+        if (err) {
+          if (cb) return cb(err);
+          return next(err);
+        }
+        const layoutLocals = {
+          ...res.locals,
+          ...opts,
+          body: bodyHtml
+        };
+        ejs.renderFile(layoutFile, layoutLocals, { views: viewRoots }, (lErr, fullHtml) => {
+          if (lErr) {
+            if (cb) return cb(lErr);
+            return next(lErr);
+          }
+          if (cb) return cb(null, fullHtml);
+          return res.send(fullHtml);
+        });
+      });
+    };
+    next();
+  });
+
+  // Globalne spremenljivke za EJS
+  app.use((req, res, next) => {
+    res.locals.user = req.session?.user || null;
+    res.locals.currentPath = req.path;
+    res.locals.basePath = localConfig.getBasePath() || '';
+    res.locals.categories = SIFRANTI_CATEGORIES;
+    res.locals.totalSifrantiCount = ALL_SIFRANTI_DEFINITIONS.length;
+    res.locals.dbStatuses = dbManager.getPoolStatus();
+    next();
+  });
+
+  // Healthcheck
+  app.get('/health', (_req, res) => {
+    res.json({
+      ok: true,
+      app: 'ros-web-sifranti',
+      configured: localConfig.isConfigured(),
+      dbReady: dbManager.isDbReady(),
+      dbType: dbManager.getDbType(),
+      pools: dbManager.getPoolStatus(),
+      sifrantiCount: ALL_SIFRANTI_DEFINITIONS.length,
+      timestamp: new Date().toISOString()
+    });
+  });
+
+  // Setup čarovnik za baze
+  app.use('/setup', setupRoutes);
+
+  // Enotna prijava, menjava gesla, odjava in Keep-Alive (@ros/skupni)
+  app.use(
+    '/',
+    rosSkupni.createSharedAuthRoutes({
+      appBadge: 'ROS ŠIFRANTI',
+      appTitle: 'Prijava — ROS Web Šifranti',
+      appSubtitle: 'Centralno upravljanje šifrantov vseh ROS aplikacij',
+      defaultRedirect: '/',
+      tabStorageKey: 'sifranti_tab_active'
+    })
+  );
+
+  // Vse ostale poti zahtevajo prijavo
+  app.use(authMiddleware.requireAuth);
+
+  // Skupni F2 iskalniki (@ros/skupni: /lookup/*)
+  app.use(
+    '/lookup',
+    rosSkupni.createSkupniLookupRoutes({
+      queryRunner,
+      defaultDb: 'GASTRO',
+      authDb: 'DBRECEPC',
+      getIniParams: iniService.getParams
+    })
+  );
+
+  // Domača nadzorna plošča vseh šifrantov (po kategorijah + hitro iskanje)
+  app.get('/', (req, res) => {
+    const selectedCategory = String(req.query.kat || '').trim().toLowerCase();
+    res.render('dashboard/index', {
+      title: 'ROS Šifranti — Centralni register',
+      selectedCategory,
+      groupedSifranti: getSifrantiByCategory(selectedCategory)
+    });
+  });
+
+  // Kompleksni moduli (ločeni od standardnega pregleda/izbora šifranta!)
+  app.use('/moduli/nivo4', createNivo4ModuleRoutes());
+
+  // Centralni pogon za vse šifrante (vsi znani šifranti prek @ros/skupni)
+  const sifrantiService = rosSkupni.createSharedSifrantiService({
+    definitions: ALL_SIFRANTI_DEFINITIONS,
+    defaultDb: 'GASTRO'
+  });
+  app.use(
+    '/sifranti',
+    rosSkupni.createSharedSifrantiRoutes({
+      service: sifrantiService,
+      basePath: '/sifranti',
+      overviewTitle: 'Centralni šifranti',
+      overviewSubtitle: 'Vsi šifranti ROS aplikacij (Splošni, Artikli/NIVO, Nabava, Fakture, CRM)'
+    })
+  );
+
+  // Skupne projektne prioritete (PRIORITETE_PROJEKTOV / OSEBJA / SKUPINE, PROJEKT_ID = 90)
+  // Opomba: zapis menijev v PRIORITETE_PROJEKTOV je trenutno na pavzi (allowMenuSync = false).
+  const requireAdmin = (req, res, next) => {
+    const u = req.session?.user;
+    if (u && (u.isAdmin || u.isXXL)) return next();
+    return res.status(403).send('Dostop do nastavitev prioritet je dovoljen samo skrbnikom (XXL).');
+  };
+  app.use(
+    '/admin/prioritete',
+    requireAdmin,
+    rosSkupni.createSharedPrioriteteRoutes({
+      appTitle: 'ROS Web Šifranti',
+      basePath: '/admin/prioritete',
+      authDb: 'DBRECEPC',
+      allowMenuSync: false,
+      getProjektId: () => Number(iniService.getParams().projektNo || 90),
+      menuDefinitions: [
+        { name: 'mnuSifrantiDomov', caption: 'Centralni register šifrantov' },
+        { name: 'mnuSifrantiSplosni', caption: 'Splošni šifranti (@ros/skupni)' },
+        { name: 'mnuNivo4Pregled', caption: 'NIVO4 — Pregled in izbor' },
+        { name: 'mnuNivo4Vnos', caption: 'NIVO4 — Kompleksni vnos (posebna pravila)' },
+        { name: 'mnuSifrantiNabava', caption: 'Šifranti Naročila / Nabava' },
+        { name: 'mnuSifrantiFakture', caption: 'Šifranti Fakturiranje' },
+        { name: 'mnuSifrantiCrm', caption: 'Šifranti CRM / Program zvestobe' }
+      ]
+    })
+  );
+
+  // 404
+  app.use((req, res) => {
+    res.status(404).render('errors/404', { title: 'Stran ne obstaja', url: req.originalUrl });
+  });
+
+  // Error handler
+  app.use((err, _req, res, _next) => {
+    console.error('[SIFRANTI] Napaka strežnika:', err);
+    res.status(500).send(`Napaka na strežniku: ${err.message}`);
+  });
+
+  return app;
+}
+
+module.exports = { createApp };

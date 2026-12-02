@@ -1,0 +1,189 @@
+<div class="max-w-6xl mx-auto px-4 py-4">
+  <div class="mb-3">
+    <h1 class="text-xl font-bold text-slate-800">
+      ⚙️ NIVO4 — Kompleksni vnos in posebna pravila
+      <% if (isEdit) { %>
+        <span class="text-blue-700 font-mono text-base">[<%= article.NIVO4_ID %>]</span>
+      <% } else { %>
+        <span class="text-emerald-700 text-sm font-semibold">(nov artikel)</span>
+      <% } %>
+    </h1>
+    <p class="text-xs text-slate-500">
+      Namenski modul za vnos in urejanje artiklov <code>NIVO4</code> z ločenimi poslovnimi pravili (ločeno od pregleda/izbora <code>/sifranti/nivo4</code>).
+    </p>
+  </div>
+
+  <!-- Orodna vrstica LEVO ZGORAJ (SKILLS.md standard) -->
+  <div class="flex flex-wrap items-center justify-start gap-2 mb-4 pb-3 border-b border-slate-200 sticky top-0 bg-slate-100/95 py-2 z-10">
+    <a href="/sifranti/nivo4" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">
+      ← Nazaj na NIVO4 pregled
+    </a>
+    <button
+      type="submit"
+      form="nivo4VnosForm"
+      class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer"
+    >
+      Shrani artikel NIVO4
+    </button>
+    <a href="/moduli/nivo4/vnos" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
+      + Nov artikel
+    </a>
+    <a href="/sifranti/nivo4a" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">
+      NIVO4A (<%= nivo4aList.length %>)
+    </a>
+    <a href="/sifranti/nivo5" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">
+      NIVO5 / Črtne kode (<%= barCodes.length %>)
+    </a>
+  </div>
+
+  <% if (message) { %>
+    <div class="mb-3 p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg text-xs font-medium"><%= message %></div>
+  <% } %>
+  <% if (errors && errors.length > 0) { %>
+    <div class="mb-3 p-3 bg-rose-50 border border-rose-300 text-rose-800 rounded-lg text-xs space-y-1">
+      <% errors.forEach(function(e) { %><div>• <%= e %></div><% }); %>
+    </div>
+  <% } %>
+
+  <form id="nivo4VnosForm" method="POST" action="/moduli/nivo4/vnos/save" class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Šifra artikla (NIVO4_ID) *</label>
+        <input
+          type="number"
+          name="NIVO4_ID"
+          value="<%= article.NIVO4_ID %>"
+          required
+          <%= isEdit ? 'readonly' : '' %>
+          class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg <%= isEdit ? 'bg-slate-100 font-mono' : 'bg-white' %>"
+        />
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Naziv artikla (NAZIV) *</label>
+        <input
+          type="text"
+          name="NAZIV"
+          value="<%= article.NAZIV || '' %>"
+          required
+          maxlength="120"
+          class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+        />
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Skupina (NIVO3_ID)</label>
+        <select name="NIVO3_ID" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+          <option value="">— brez izbire —</option>
+          <% nivo3List.forEach(function(n3) { %>
+            <option value="<%= n3.NIVO3_ID %>" <%= Number(article.NIVO3_ID) === Number(n3.NIVO3_ID) ? 'selected' : '' %>>
+              [<%= n3.NIVO3_ID %>] <%= n3.NAZIV %>
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">DDV / Tarifa (TARIFA_ID)</label>
+        <select name="TARIFA_ID" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+          <option value="">— brez izbire —</option>
+          <% tarife.forEach(function(t) { %>
+            <option value="<%= t.TARIFA_ID %>" <%= Number(article.TARIFA_ID) === Number(t.TARIFA_ID) ? 'selected' : '' %>>
+              [<%= t.TARIFA_ID %>] <%= t.NAZIV %> (<%= t.DAVEK_PROC ?? '-' %>%)
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Enota mere (ENOTA_MERE_ID)</label>
+        <select name="ENOTA_MERE_ID" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+          <option value="">— brez izbire —</option>
+          <% enoteMere.forEach(function(em) { %>
+            <option value="<%= em.EMERE_ID %>" <%= Number(article.ENOTA_MERE_ID) === Number(em.EMERE_ID) ? 'selected' : '' %>>
+              [<%= em.EMERE_ID %>] <%= em.NAZIV %>
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Prodajna cena (PRODAJNA_CENA)</label>
+        <input
+          type="number"
+          step="0.0001"
+          name="PRODAJNA_CENA"
+          value="<%= article.PRODAJNA_CENA ?? '' %>"
+          class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+        />
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Status (V_UPORABI)</label>
+        <select name="V_UPORABI" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+          <option value="1" <%= Number(article.V_UPORABI ?? 1) === 1 ? 'selected' : '' %>>1 — V uporabi</option>
+          <option value="2" <%= Number(article.V_UPORABI) === 2 ? 'selected' : '' %>>2 — Ni v uporabi</option>
+          <option value="0" <%= Number(article.V_UPORABI) === 0 ? 'selected' : '' %>>0 — Neaktiven</option>
+        </select>
+      </div>
+    </div>
+  </form>
+
+  <% if (isEdit) { %>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
+      <div class="bg-white border border-slate-200 rounded-xl p-4">
+        <h2 class="text-sm font-bold text-slate-800 mb-2">Povezane črtne kode / dobavitelji (NIVO4BAR)</h2>
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true" data-grid-id="nivo4-vnos-barcodes">
+          <thead class="bg-slate-50">
+            <tr>
+              <th class="px-2 py-1.5 text-left">Črtna koda</th>
+              <th class="px-2 py-1.5 text-left">Naziv</th>
+              <th class="px-2 py-1.5 text-left">GTIN</th>
+              <th class="px-2 py-1.5 text-right">Cena</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (barCodes.length === 0) { %>
+              <tr><td colspan="4" class="px-2 py-3 text-center text-slate-400">Ni povezanih zapisov v NIVO4BAR.</td></tr>
+            <% } else { %>
+              <% barCodes.forEach(function(b) { %>
+                <tr>
+                  <td class="px-2 py-1.5 font-mono"><%= b.BAR_CODE %></td>
+                  <td class="px-2 py-1.5"><%= b.NAZIV || '' %></td>
+                  <td class="px-2 py-1.5 font-mono"><%= b.GTIN || '' %></td>
+                  <td class="px-2 py-1.5 text-right font-mono"><%= b.CENA ?? '' %></td>
+                </tr>
+              <% }); %>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl p-4">
+        <h2 class="text-sm font-bold text-slate-800 mb-2">Povezani razširjeni artikli (NIVO4A)</h2>
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true" data-grid-id="nivo4-vnos-nivo4a">
+          <thead class="bg-slate-50">
+            <tr>
+              <th class="px-2 py-1.5 text-left">NIVO4A_ID</th>
+              <th class="px-2 py-1.5 text-left">Naziv</th>
+              <th class="px-2 py-1.5 text-left">EM</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (nivo4aList.length === 0) { %>
+              <tr><td colspan="3" class="px-2 py-3 text-center text-slate-400">Ni povezanih zapisov v NIVO4A.</td></tr>
+            <% } else { %>
+              <% nivo4aList.forEach(function(a) { %>
+                <tr>
+                  <td class="px-2 py-1.5 font-mono"><%= a.NIVO4A_ID %></td>
+                  <td class="px-2 py-1.5"><%= a.NAZIV || '' %></td>
+                  <td class="px-2 py-1.5 font-mono"><%= a.ENOTA_MERE_ID ?? '' %></td>
+                </tr>
+              <% }); %>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
+</div>

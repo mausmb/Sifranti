@@ -1,0 +1,53 @@
+{
+  "appPort": 3030,
+  "appHost": "0.0.0.0",
+  "basePath": "",
+  "dbType": "ORACLE",
+  "sessionTimeoutMin": 480,
+  "oracle": {
+    "clientMode": "64bit",
+    "clientPath64": "C:\\oracle\\instantclient_19_24",
+    "tnsAdmin": ""
+  },
+  "mssql": {
+    "encrypt": false,
+    "trustServerCertificate": true
+  },
+  "connections": {
+    "GASTRO": {
+      "label": "Gastro / Artikli / Naročila (GASTRO)",
+      "user": "",
+      "password": "",
+      "connectString": "ROS",
+      "host": "localhost",
+      "port": 1433,
+      "database": "GASTRO",
+      "poolMin": 1,
+      "poolMax": 8
+    },
+    "DBRECEPC": {
+      "label": "Recepcija / Osebje / CRM (DBRECEPC)",
+      "sameAs": "",
+      "user": "",
+      "password": "",
+      "connectString": "ROS",
+      "host": "localhost",
+      "port": 1433,
+      "database": "RECEPCIJA",
+      "poolMin": 1,
+      "poolMax": 6
+    },
+    "DBFAKT": {
+      "label": "Fakturiranje (DBFAKT)",
+      "sameAs": "",
+      "user": "",
+      "password": "",
+      "connectString": "ROS",
+      "host": "localhost",
+      "port": 1433,
+      "database": "FAKTURE",
+      "poolMin": 1,
+      "poolMax": 6
+    }
+  }
+}
