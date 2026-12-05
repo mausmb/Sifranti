@@ -1,5 +1,6 @@
 {
   "appPort": 3030,
+  "geslomix": 1,
   "appHost": "0.0.0.0",
   "basePath": "",
   "dbType": "ORACLE",
