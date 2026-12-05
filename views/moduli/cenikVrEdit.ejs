@@ -261,7 +261,7 @@
   <% } %>
 
   <!-- Obrazec vrstice CENIKVR (vsa polja iz DialogCenikVr) -->
-  <form id="cenikVrForm" method="POST" action="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/save"
+  <form id="cenikVrForm" method="POST" action="/moduli/ceniki/<%= glava.CENIK_ID %>/vrstica/save" data-dirty-guard="true" data-dirty-message="Na vrstici cenika imate neshranjene spremembe. Ali jih želite shraniti ali zavreči?"
         class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
     <input type="hidden" name="_origNivo4Id" value="<%= isEdit ? vrstica.NIVO4_ID : '' %>" />
 

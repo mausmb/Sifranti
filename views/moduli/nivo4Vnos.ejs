@@ -73,7 +73,7 @@
   <% } %>
   <div id="cascadeStatusBanner" class="hidden mb-3 p-2.5 bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-lg text-xs"></div>
 
-  <form id="nivo4VnosForm" method="POST" action="/moduli/nivo4/vnos/save" class="space-y-4">
+  <form id="nivo4VnosForm" method="POST" action="/moduli/nivo4/vnos/save" data-dirty-guard="true" data-dirty-message="Na artiklu (NIVO4) imate neshranjene spremembe. Ali jih želite shraniti ali zavreči?" class="space-y-4">
     <input type="hidden" name="_isEdit" value="<%= isEdit ? '1' : '0' %>" />
 
     <!-- ================================================================ -->

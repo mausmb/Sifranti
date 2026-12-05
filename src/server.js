@@ -11,15 +11,17 @@ if (!process.env.NLS_LANG) {
 }
 
 const { initSifrantiConfig } = require('./config/bootConfig');
-const { localConfig, dbManager, iniService } = require('@ros/core');
+const { localConfig, dbManager, iniService, readinessService } = require('@ros/core');
 const { createApp } = require('./app');
 
 async function start() {
+  readinessService.beginBoot('ROS Šifranti');
   initSifrantiConfig();
   const cfg = localConfig.loadConfig(true);
 
   if (localConfig.isConfigured()) {
     try {
+      readinessService.setPhase('CONNECTING_DB', 'Povezovanje z bazo podatkov (GASTRO / DBRECEPC)...');
       await dbManager.initPools(true);
       const statuses = dbManager.getPoolStatus();
       console.log(
@@ -28,11 +30,15 @@ async function start() {
             .map((s) => `${s.alias}=${s.ready ? 'OK' : 'ERR'}${s.sharedWith ? `(->${s.sharedWith})` : `(${s.user}@${s.target})`}`)
             .join(', ')
       );
+      readinessService.setPhase('LOADING_INI', 'Nalaganje nastavitev SIFRANTIINI...');
       await iniService.loadIniFromDatabase().catch(() => {});
+      readinessService.markReady('ROS Šifranti so pripravljeni.');
     } catch (err) {
+      readinessService.markDegraded(`Inicializacija baze ni uspela: ${err.message}`);
       console.warn('[SIFRANTI] Opozorilo: inicializacija DB povezav ni uspela (nastavite v /setup):', err.message);
     }
   } else {
+    readinessService.markReady('Konfiguracija baze še ni nastavljena — odprite /setup.');
     console.log('[SIFRANTI] Konfiguracija baze še ni nastavljena — odprite /setup.');
   }
 

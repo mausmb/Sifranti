@@ -79,7 +79,7 @@
   <% } %>
 
   <!-- Glava cenika (CENIKGL — vsa polja iz DialogCenikGl) -->
-  <form id="cenikGlForm" method="POST" action="/moduli/ceniki/glava/save"
+  <form id="cenikGlForm" method="POST" action="/moduli/ceniki/glava/save" data-dirty-guard="true" data-dirty-message="Na glavi cenika imate neshranjene spremembe. Ali jih želite shraniti ali zavreči?"
         class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
     <input type="hidden" name="_origCenikId" value="<%= isNew ? '' : glava.CENIK_ID %>" />
 

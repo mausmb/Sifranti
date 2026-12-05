@@ -13,7 +13,10 @@ const {
   queryRunner,
   authMiddleware,
   sessionMiddleware,
-  kronologijaService
+  kronologijaService,
+  readinessService,
+  errorHandler,
+  securityMiddleware
 } = require('@ros/core');
 const rosSkupni = require('@ros/skupni');
 const rosUiAssets = require('@ros/ui-assets');
@@ -54,11 +57,13 @@ function createApp(options = {}) {
       strictTransportSecurity: false
     })
   );
+  app.use(securityMiddleware.createSecurityHeadersMiddleware());
+  app.use(securityMiddleware.createLoginRateLimiter());
   app.use(compression());
   app.use(express.urlencoded({ extended: true, limit: '25mb' }));
   app.use(express.json({ limit: '25mb' }));
 
-  // Offline UI knjižnice (@ros/ui-assets: ros-pickers.js, ros-grid-filter.js, chart.js)
+  // Offline UI knjižnice (@ros/ui-assets: ros-pickers.js, ros-grid-filter.js, ros-dirty-guard.js, chart.js)
   app.use('/vendor', express.static(rosUiAssets.VENDOR_DIR));
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
@@ -115,7 +120,7 @@ function createApp(options = {}) {
     next();
   });
 
-  // Healthcheck
+  // Healthcheck in readiness status (/api/ready dostopen tudi za zaslon "Nalaga...")
   app.get('/health', (_req, res) => {
     res.json({
       ok: true,
@@ -127,6 +132,10 @@ function createApp(options = {}) {
       sifrantiCount: ALL_SIFRANTI_DEFINITIONS.length,
       timestamp: new Date().toISOString()
     });
+  });
+  app.get('/api/ready', (_req, res) => {
+    const st = readinessService.getReadinessStatus({ requireDb: true });
+    res.status(st.ready ? 200 : 503).json(st);
   });
 
   // Setup čarovnik za baze
@@ -144,8 +153,9 @@ function createApp(options = {}) {
     })
   );
 
-  // Vse ostale poti zahtevajo prijavo
+  // Vse ostale poti zahtevajo prijavo in polno pripravljenost modulov / DB
   app.use(authMiddleware.requireAuth);
+  app.use(readinessService.createReadinessMiddleware({ appTitle: 'ROS Šifranti', requireDb: true }));
 
   // Skupni F2 iskalniki (@ros/skupni: /lookup/*)
   app.use(
@@ -238,11 +248,8 @@ function createApp(options = {}) {
     res.status(404).render('errors/404', { title: 'Stran ne obstaja', url: req.originalUrl });
   });
 
-  // Error handler
-  app.use((err, _req, res, _next) => {
-    console.error('[SIFRANTI] Napaka strežnika:', err);
-    res.status(500).send(`Napaka na strežniku: ${err.message}`);
-  });
+  // Globalni error handler (lep modalni dialog / errorPage.ejs namesto surove napake)
+  app.use(errorHandler.createErrorHandler({ homeHref: '/' }));
 
   return app;
 }
