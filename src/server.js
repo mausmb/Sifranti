@@ -26,6 +26,9 @@ async function start() {
   const server = app.listen(port, host, () => {
     console.log(`[SIFRANTI] Strežnik teče na http://localhost:${port}`);
   });
+  if (typeof app.attachAiLive === 'function') {
+    app.attachAiLive(server);
+  }
 
   if (localConfig.isConfigured()) {
     (async () => {

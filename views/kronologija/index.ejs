@@ -1,0 +1,64 @@
+<%
+  function fmtSloDt(v) {
+    if (!v) return '';
+    const d = v instanceof Date ? v : new Date(v);
+    if (Number.isNaN(d.getTime())) return String(v);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+%>
+<div class="p-4 sm:p-6 space-y-4">
+  <div>
+    <h1 class="text-xl font-bold text-slate-900">📜 Kronologija (<code class="font-mono text-base">KRONOLOGIJA</code>)</h1>
+    <p class="text-xs text-slate-500">Dnevnik dogodkov (PROJEKT_ID=<%= filters.projektId %>) — prikazanih <strong><%= (rows || []).length %></strong> zapisov.</p>
+  </div>
+
+  <% if (error) { %>
+    <div class="bg-rose-50 border border-rose-300 text-rose-900 px-4 py-2.5 rounded-lg text-xs font-medium"><%= error %></div>
+  <% } %>
+
+  <form method="GET" action="/kronologija" class="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 flex flex-wrap items-end gap-3 text-xs">
+    <div>
+      <label class="block font-semibold text-slate-600 mb-1">Datum od</label>
+      <input type="date" name="datumOd" value="<%= filters.datumOd %>" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono bg-blue-50/30" />
+    </div>
+    <div>
+      <label class="block font-semibold text-slate-600 mb-1">Datum do</label>
+      <input type="date" name="datumDo" value="<%= filters.datumDo %>" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+    </div>
+    <div class="flex-1 min-w-[220px]">
+      <label class="block font-semibold text-slate-600 mb-1">Iskanje po opisu</label>
+      <input type="text" name="q" value="<%= filters.q %>" placeholder="NIVO4, PARTNER, CENIK, RECEPTURA..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300" />
+    </div>
+    <button type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer">🔍 Filtriraj</button>
+    <a href="/kronologija" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Počisti</a>
+  </form>
+
+  <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+    <table data-grid-filter="true" data-grid-id="sifranti-kronologija-grid" class="min-w-full text-xs divide-y divide-slate-200">
+      <thead class="bg-slate-50 text-slate-600 uppercase text-[10px]">
+        <tr>
+          <th class="px-3 py-2 text-left w-20">ID</th>
+          <th class="px-3 py-2 text-left w-40">Datum in ura</th>
+          <th class="px-3 py-2 text-left w-24">Oseba</th>
+          <th class="px-3 py-2 text-left w-24">Obrat</th>
+          <th class="px-3 py-2 text-left">Opis operacije</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        <% if (!rows || rows.length === 0) { %>
+          <tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">V izbranem obdobju ni zapisov kronologije.</td></tr>
+        <% } %>
+        <% (rows || []).forEach(function(r) { %>
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-1.5 font-mono text-slate-500"><%= r.KRONOLOG_AI %></td>
+            <td class="px-3 py-1.5 font-mono whitespace-nowrap"><%= fmtSloDt(r.DATUM_URA) %></td>
+            <td class="px-3 py-1.5 font-mono text-slate-700"><%= r.OSEBA_ID || '' %></td>
+            <td class="px-3 py-1.5 font-mono text-slate-600"><%= r.OBRAT_ID ?? '' %></td>
+            <td class="px-3 py-1.5 text-slate-800"><%= r.OPIS_OPERACIJE || '' %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+</div>

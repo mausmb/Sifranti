@@ -10,6 +10,7 @@
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
+    "@ros/ai-assistant": "file:../ros-node-shared/packages/ai-assistant",
     "@ros/core": "file:../ros-node-shared/packages/core",
     "@ros/skupni": "file:../ros-node-shared/packages/skupni",
     "@ros/ui-assets": "file:../ros-node-shared/packages/ui-assets",

@@ -1,7 +1,9 @@
 'use strict';
 
+const { buildAiIniCatalog, mapAiIniParams } = require('@ros/ai-assistant');
+
 /**
- * Centralni katalog parametrov SIFRANTIINI (134 parametrov).
+ * Centralni katalog parametrov SIFRANTIINI (134 parametrov + AI/Gemini Live).
  * Izvor: C:\GeminiCli\Delphi\SkupninewArecept\Globals.pas (aktivni INI ključi v Sifranti.dpr) + spletne nastavitve.
  * Dokumentacija: sifrantiini.md in AnaliazNivo4Recepture.md
  */
@@ -139,7 +141,12 @@ const SIFRANTI_INI_CATALOG = [
   { sekcija: "AD_WEB", kljuc: "AD_BASE_DN", vrednost: "", tip: "STRING", opis: "Base DN za AD iskanje (opcijsko)" },
   { sekcija: "AD_WEB", kljuc: "AD_TLS_REJECT_UNAUTH", vrednost: "1", tip: "BOOL", opis: "Strogo preverjanje AD TLS certifikata" },
   { sekcija: "DIAGNOSTIKA", kljuc: "DEBUGLEVEL", vrednost: "0", tip: "INT", opis: "Stopnja kronologije: 0=osnovno, 1=UI/akcije/filtri, 2=polni SQL trace" },
-  { sekcija: "WEB", kljuc: "SESSION_TIMEOUT_MIN", vrednost: "480", tip: "INT", opis: "Potek neaktivne spletne seje v minutah" }
+  { sekcija: "WEB", kljuc: "SESSION_TIMEOUT_MIN", vrednost: "480", tip: "INT", opis: "Potek neaktivne spletne seje v minutah" },
+  // AI pomočnik in Gemini Live (enotni parametri iz @ros/ai-assistant)
+  ...buildAiIniCatalog({
+    appEnabledKey: 'SIFRANTI_AI_ENABLED',
+    appEnabledDesc: 'Vklop AI pomočnika v aplikaciji ROS Šifranti'
+  })
 ];
 
 function mapSifrantiParams(g, setupId) {
@@ -172,7 +179,11 @@ function mapSifrantiParams(g, setupId) {
     adLdapUrl: String(g('AD_WEB', 'AD_LDAP_URL', '')),
     adUpnSuffix: String(g('AD_WEB', 'AD_UPN_SUFFIX', '')),
     adBaseDn: String(g('AD_WEB', 'AD_BASE_DN', '')),
-    adTlsRejectUnauth: Boolean(g('AD_WEB', 'AD_TLS_REJECT_UNAUTH', true))
+    adTlsRejectUnauth: Boolean(g('AD_WEB', 'AD_TLS_REJECT_UNAUTH', true)),
+    ...mapAiIniParams(g, {
+      appEnabledKey: 'SIFRANTI_AI_ENABLED',
+      appEnabledProp: 'sifrantiAiEnabled'
+    })
   };
 }
 

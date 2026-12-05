@@ -48,7 +48,17 @@
   };
   const menuGroups = typeof sidebarMenu !== 'undefined' && Array.isArray(sidebarMenu) ? sidebarMenu : [];
 %>
-<body class="min-h-full flex flex-col text-slate-800" x-data="{ mobileMenuOpen: false }">
+<body
+  class="h-screen h-[100dvh] flex flex-col overflow-hidden text-slate-800"
+  x-data="{
+    mobileMenuOpen: false,
+    chatOpen: localStorage.getItem('sifranti_chat_open') === '1',
+    toggleChat() {
+      this.chatOpen = !this.chatOpen;
+      localStorage.setItem('sifranti_chat_open', this.chatOpen ? '1' : '0');
+    }
+  }"
+>
   <!-- Zgornja vrstica -->
   <header class="bg-slate-900 text-white shadow sticky top-0 z-30 h-12 flex items-center">
     <div class="w-full px-3 sm:px-4 flex items-center justify-between gap-3">
@@ -77,6 +87,18 @@
           <form method="POST" action="/logout" class="inline" onsubmit="try{sessionStorage.removeItem('sifranti_tab_active')}catch(_){}">
             <button type="submit" class="px-2.5 py-1 rounded bg-rose-700 hover:bg-rose-600 text-white font-semibold cursor-pointer">Odjava</button>
           </form>
+          <% if (!iniParams || iniParams.chatbotPanelEnabled !== false) { %>
+            <button
+              type="button"
+              @click="toggleChat()"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded border transition shrink-0 cursor-pointer"
+              :class="chatOpen ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'"
+              title="Odpri / zapri desni prostor za AI pomočnika"
+            >
+              <span>🤖</span>
+              <span class="hidden lg:inline">AI Pomočnik</span>
+            </button>
+          <% } %>
         </div>
       <% } %>
     </div>
@@ -146,13 +168,54 @@
     <% } %>
 
     <!-- Glavna vsebina -->
-    <main class="flex-1 min-w-0 overflow-x-auto">
+    <main class="flex-1 min-w-0 overflow-x-auto overflow-y-auto">
       <%- body %>
     </main>
+
+    <!-- Desni predal za AI pomočnika (@ros/ai-assistant + Gemini Live) -->
+    <% if (user && (!iniParams || iniParams.chatbotPanelEnabled !== false)) { %>
+      <aside
+        id="chatbot-dock"
+        x-cloak
+        x-show="chatOpen"
+        data-active-module="<%= (currentPath || '/').split('/')[1] || 'sifranti' %>"
+        data-firma-id="<%= user?.activeFirma?.id || 0 %>"
+        data-operater-id="<%= user?.osebaId || user?.id || 0 %>"
+        data-ai-enabled="<%= aiAssistantEnabled ? '1' : '0' %>"
+        data-base-path="<%= basePath || '' %>"
+        class="w-80 sm:w-96 min-h-0 bg-white border-l border-slate-200 flex flex-col shrink-0 shadow-lg z-20"
+      >
+        <div class="h-10 px-3 bg-slate-900 text-white flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2 text-xs font-bold">
+            <span>🤖</span>
+            <span>AI Pomočnik — Šifranti</span>
+          </div>
+          <button type="button" @click="toggleChat()" class="text-slate-400 hover:text-white text-sm px-1 cursor-pointer" title="Zapri">✕</button>
+        </div>
+        <%- include('partials/aiDockBody') %>
+      </aside>
+    <% } %>
   </div>
 
   <%- include('partials/uiDialogs') %>
   <%- include('partials/sharedF2LookupModal') %>
   <script defer src="/vendor/ros-dirty-guard.js"></script>
+  <% if (locals.aiAssistantEnabled && user) { %>
+    <script defer src="/vendor/ai/ros-ai-live.js"></script>
+    <script defer src="/vendor/ai/ros-ai-widget.js"></script>
+    <script>
+      window.addEventListener('ros-ai:ui-effect', function (evt) {
+        const eff = evt && evt.detail ? evt.detail : null;
+        if (!eff || typeof eff !== 'object') return;
+        if (eff.type === 'navigate' && eff.url) {
+          const bp = '<%= basePath || "" %>'.replace(/\/+$/, '');
+          const target = String(eff.url).startsWith('/') ? bp + eff.url : eff.url;
+          window.setTimeout(function () {
+            window.location.href = target;
+          }, 150);
+        }
+      });
+    </script>
+  <% } %>
 </body>
 </html>

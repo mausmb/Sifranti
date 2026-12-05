@@ -20,6 +20,15 @@ const {
 } = require('@ros/core');
 const rosSkupni = require('@ros/skupni');
 const rosUiAssets = require('@ros/ui-assets');
+const rosAiAssistant = require('@ros/ai-assistant');
+const {
+  SIFRANTI_AI_SYSTEM_PROMPT,
+  SIFRANTI_TRANSCRIBE_PROMPT,
+  SIFRANTI_QUICK_PROMPTS,
+  formatSifrantiScreenContext,
+  authorizeSifrantiTool,
+  getSifrantiAiTools
+} = require('./services/aiSifrantiTools');
 
 const { initSifrantiConfig } = require('./config/bootConfig');
 const { filterMenuForUser, getMenuDefinitionsForPrioritete } = require('./config/menuConfig');
@@ -41,7 +50,7 @@ function createApp(options = {}) {
 
   const app = express();
   const viewsRoot = path.join(__dirname, '..', 'views');
-  const viewRoots = [viewsRoot, rosSkupni.VIEWS_DIR];
+  const viewRoots = [viewsRoot, rosSkupni.VIEWS_DIR, rosAiAssistant.VIEWS_DIR];
   const layoutFile = path.join(viewsRoot, 'layouts', 'main.ejs');
 
   app.set('trust proxy', 1);
@@ -63,12 +72,14 @@ function createApp(options = {}) {
   app.use(express.urlencoded({ extended: true, limit: '25mb' }));
   app.use(express.json({ limit: '25mb' }));
 
-  // Offline UI knjižnice (@ros/ui-assets: ros-pickers.js, ros-grid-filter.js, ros-dirty-guard.js, chart.js)
+  // Offline UI knjižnice (@ros/ui-assets + @ros/ai-assistant)
   app.use('/vendor', express.static(rosUiAssets.VENDOR_DIR));
+  app.use('/vendor/ai', express.static(rosAiAssistant.PUBLIC_DIR));
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
   // Trajne seje + Keep-Alive + Idle Timeout
-  app.use(sessionMiddleware.createSessionMiddleware({ session, cookieName: 'sifranti.sid' }));
+  const appSessionMiddleware = sessionMiddleware.createSessionMiddleware({ session, cookieName: 'sifranti.sid' });
+  app.use(appSessionMiddleware);
   app.use(sessionMiddleware.enforceIdleTimeout);
 
   // Layout middleware (razen auth/*, setup/*, layout: false, hx-request)
@@ -110,6 +121,7 @@ function createApp(options = {}) {
   // Globalne spremenljivke za EJS
   app.use((req, res, next) => {
     res.locals.user = req.session?.user || null;
+    res.locals.currentUser = req.session?.user || null;
     res.locals.currentPath = req.path;
     res.locals.currentUrl = req.originalUrl;
     res.locals.basePath = localConfig.getBasePath() || '';
@@ -117,6 +129,20 @@ function createApp(options = {}) {
     res.locals.totalSifrantiCount = ALL_SIFRANTI_DEFINITIONS.length;
     res.locals.sidebarMenu = filterMenuForUser(req.session?.user);
     res.locals.dbStatuses = dbManager.getPoolStatus();
+    const iniParams = iniService.getParams() || {};
+    res.locals.iniParams = iniParams;
+    res.locals.aiAssistantEnabled = rosAiAssistant.isAiFeatureEnabled({
+      envKey: 'AI_ASSISTANT_ENABLED',
+      iniParamKey: 'sifrantiAiEnabled',
+      getIniParams: iniService.getParams,
+      getConfig: localConfig.loadConfig,
+      defaultEnabled: true
+    });
+    res.locals.aiAssistantConfigured = Boolean(
+      rosAiAssistant.resolveGeminiApiKey({ getConfig: localConfig.loadConfig })
+    );
+    res.locals.aiQuickPrompts = SIFRANTI_QUICK_PROMPTS;
+    res.locals.aiAllowModelSwitch = true;
     next();
   });
 
@@ -197,10 +223,111 @@ function createApp(options = {}) {
   // Centralni pogon za vse šifrante (vsi znani šifranti prek @ros/skupni)
   app.get('/sifranti', (_req, res) => res.redirect('/register'));
 
+  // Kronologija (dnevnik dogodkov s filtri na gridu)
+  app.get('/kronologija', async (req, res) => {
+    const today = new Date();
+    const defOd = new Date(today.getTime() - 30 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+    const defDo = today.toISOString().slice(0, 10);
+    const datumOd = String(req.query.datumOd || defOd).trim();
+    const datumDo = String(req.query.datumDo || defDo).trim();
+    const q = String(req.query.q || '').trim();
+    const projektId = Number(iniService.getParams?.().projektNo || 90);
+    let rows = [];
+    let error = null;
+    try {
+      const dialect = dbManager.getActiveDialect();
+      const binds = { projektId };
+      const where = ['K.PROJEKT_ID = :projektId'];
+      if (datumOd) { binds.dtOd = new Date(`${datumOd}T00:00:00`); where.push('K.DATUM_URA >= :dtOd'); }
+      if (datumDo) { binds.dtDo = new Date(`${datumDo}T23:59:59`); where.push('K.DATUM_URA <= :dtDo'); }
+      if (q) { binds.qLike = `%${q}%`; where.push("UPPER(COALESCE(K.OPIS_OPERACIJE, '')) LIKE UPPER(:qLike)"); }
+      const sql = dialect.limitQuery(
+        `SELECT K.KRONOLOG_AI, K.DATUM_URA, K.OSEBA_ID, K.OBRAT_ID, K.PROJEKT_ID, K.OPIS_OPERACIJE
+         FROM KRONOLOGIJA K
+         WHERE ${where.join(' AND ')}
+         ORDER BY K.DATUM_URA DESC, K.KRONOLOG_AI DESC`,
+        300
+      );
+      rows = await queryRunner.query(sql, binds, { db: 'GASTRO', skipAudit: true });
+    } catch (err) {
+      error = err.message;
+    }
+    res.render('kronologija/index', {
+      title: 'Kronologija — ROS Šifranti',
+      rows,
+      filters: { datumOd, datumDo, q, projektId },
+      error
+    });
+  });
+
   const sifrantiService = rosSkupni.createSharedSifrantiService({
     getDefBySlug: getSifrantBySlug,
-    defaultDb: 'GASTRO'
+    defaultDb: 'GASTRO',
+    logKronologija: kronologijaService.logKronologija
   });
+
+  // Skupni AI pomočnik (@ros/ai-assistant + Gemini Live WebSocket)
+  const logSifrantiAiTurn = async ({ user, inputType, prompt, toolLogs, pendingCount }) => {
+    const toolsStr = (toolLogs || []).map((t) => `${t.name}:${t.ok ? 'OK' : 'ERR'}`).join(',');
+    const opis = `AI [${inputType}]${toolsStr ? ` (${toolsStr})` : ''}${pendingCount ? ` [potrd:${pendingCount}]` : ''}: ${String(prompt || '').slice(0, 140)}`;
+    await kronologijaService.logKronologija({
+      osebaId: user?.osebaId || user?.id || 0,
+      opis: opis.slice(0, 240),
+      level: 1
+    }).catch(() => {});
+  };
+
+  const sifrantiAiTools = getSifrantiAiTools({ sifrantiService });
+
+  app.use(
+    '/ai',
+    rosAiAssistant.createAiRoutes({
+      appName: 'ros-web-sifranti',
+      envKey: 'AI_ASSISTANT_ENABLED',
+      iniParamKey: 'sifrantiAiEnabled',
+      defaultEnabled: true,
+      getConfig: localConfig.loadConfig,
+      getIniParams: iniService.getParams,
+      liveSupported: true,
+      systemPrompt: SIFRANTI_AI_SYSTEM_PROMPT,
+      transcribeContextPrompt: SIFRANTI_TRANSCRIBE_PROMPT,
+      formatScreenContext: formatSifrantiScreenContext,
+      getTools: () => sifrantiAiTools,
+      authorizeTool: authorizeSifrantiTool,
+      requireAuth: authMiddleware.requireAuth,
+      logAction: async ({ user, toolName }) => {
+        await kronologijaService.logKronologija({
+          osebaId: user?.osebaId || user?.id || 0,
+          opis: `AI pomočnik izvedel potrjeno akcijo: ${toolName}`,
+          level: 1
+        }).catch(() => {});
+      },
+      logTurn: logSifrantiAiTurn
+    })
+  );
+
+  app.attachAiLive = (httpServer) =>
+    rosAiAssistant.attachAiLiveServer({
+      server: httpServer,
+      getBasePath: () => localConfig.getBasePath() || '',
+      sessionMiddleware: appSessionMiddleware,
+      isFeatureEnabled: () =>
+        rosAiAssistant.isAiFeatureEnabled({
+          envKey: 'AI_ASSISTANT_ENABLED',
+          iniParamKey: 'sifrantiAiEnabled',
+          getIniParams: iniService.getParams,
+          getConfig: localConfig.loadConfig,
+          defaultEnabled: true
+        }),
+      resolveApiKey: () => rosAiAssistant.resolveGeminiApiKey({ getConfig: localConfig.loadConfig }),
+      getConfig: localConfig.loadConfig,
+      getIniParams: iniService.getParams,
+      systemPrompt: SIFRANTI_AI_SYSTEM_PROMPT,
+      formatScreenContext: formatSifrantiScreenContext,
+      getTools: () => sifrantiAiTools,
+      authorizeTool: authorizeSifrantiTool,
+      logTurn: logSifrantiAiTurn
+    });
   app.use(
     '/sifranti',
     rosSkupni.createSharedSifrantiRoutes({
