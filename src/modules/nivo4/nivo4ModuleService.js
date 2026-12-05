@@ -842,16 +842,58 @@ async function saveNivo4WithRules(payload, user) {
     );
   }
 
-  // AfterPost: zapis v KRONOLOGIJA (vključno z ločenim zapisom ob spremembi V_UPORABI)
+  // AfterPost: podroben zapis v KRONOLOGIJA (vsi spremenjeni podatki za NIVO4)
   try {
-    await kronologijaService.logKronologija({
-      osebaId: user?.osebaId || user?.id || 0,
-      opis: `SIF-EDIT/INSERT ${nivo4Id}-${naziv}`.slice(0, 240)
-    });
-    if (existing && toInt(existing.V_UPORABI, 1) !== vUporabi) {
+    const afterNivo4 = {
+      NAZIV: bindParams.naziv,
+      NAZIV_ZA_RAC: bindParams.nazivZaRac,
+      NIVO1_ID: bindParams.nivo1Id,
+      NIVO2_ID: bindParams.nivo2Id,
+      NIVO3_ID: bindParams.nivo3Id,
+      TARIFA_ID: bindParams.tarifaId,
+      NABAVNA_TARIFA_ID: bindParams.nabavnaTarifaId,
+      ENOTA_MERE_ID: bindParams.enotaMereId,
+      POLNJENJE: bindParams.polnjenje,
+      SIFRA_RECEPTURE: bindParams.sifraRecepture,
+      AKCIZA: bindParams.akciza,
+      V_UPORABI: bindParams.vUporabi,
+      NACIN_PRODAJE: bindParams.nacinProdaje,
+      PENZION_OBROK: bindParams.penzionObrok,
+      DIM_TIP: bindParams.dimTip,
+      PLU_CODE: bindParams.pluCode,
+      EP_HITRETIPKE: bindParams.epHitreTipke,
+      TEZA: bindParams.teza,
+      PAKET: bindParams.paket,
+      IZPIS_NAROCILA: bindParams.izpisNarocila,
+      KONTO_ID: bindParams.kontoId,
+      KONTO_ID_R: bindParams.kontoIdR,
+      PRETEZNI_DOBAVITELJ: bindParams.pretezniDob,
+      STRM_SKUPINA: bindParams.strmSkupina,
+      ZA_INVENTURO: bindParams.zaInventuro,
+      TIP_AKTIVNOSTI_ID: bindParams.tipAktivnostiId,
+      SM5: bindParams.sm5,
+      STR_MESTO_ID: bindParams.strMestoId,
+      KNJIG_SIFRA: bindParams.knjigSifra,
+      BAR_CODE: bindParams.barCode,
+      CENA: bindParams.cena,
+      BAZENITEM: bindParams.bazenItem,
+      STANDARD: bindParams.standard,
+      IZVOR: bindParams.izvor
+    };
+    if (existing) {
+      await kronologijaService.logDetailedDiff({
+        osebaId: user?.osebaId || user?.id || 0,
+        prefix: `NIVO4 EDIT ${nivo4Id} (${naziv})`,
+        beforeRow: existing,
+        afterRow: afterNivo4,
+        priorityFields: ['CENA', 'NAZIV', 'NAZIV_ZA_RAC', 'TARIFA_ID', 'V_UPORABI', 'NIVO3_ID', 'ENOTA_MERE_ID', 'KONTO_ID', 'KONTO_ID_R', 'BAR_CODE'],
+        force: true
+      });
+    } else {
       await kronologijaService.logKronologija({
         osebaId: user?.osebaId || user?.id || 0,
-        opis: `NIVO4 EDIT V_UPORABI ZA NIVO4_ID: ${nivo4Id} ${naziv} (${existing.V_UPORABI} -> ${vUporabi})`.slice(0, 240)
+        opis: `NIVO4 INSERT ${nivo4Id} (${naziv}, CENA=${bindParams.cena ?? 0}, TARIFA=${bindParams.tarifaId}, NIVO3=${bindParams.nivo3Id}, EM=${bindParams.enotaMereId})`,
+        force: true
       });
     }
   } catch (_) {}

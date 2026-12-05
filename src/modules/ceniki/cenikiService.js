@@ -479,12 +479,11 @@ async function touchCenikGlUpdate(cenikId, user) {
 
 async function logCenikKronologija(actionText, user, tabela = 'CENIKGL') {
   try {
-    if (kronologijaService && typeof kronologijaService.log === 'function') {
-      await kronologijaService.log({
-        osebaId: toInt(user?.osebaId || user?.id, 0) || null,
-        uporabnik: user?.username || user?.naziv || 'WEB',
-        opis: String(actionText || '').slice(0, 240),
-        tabela
+    if (kronologijaService && typeof kronologijaService.logKronologija === 'function') {
+      await kronologijaService.logKronologija({
+        osebaId: toInt(user?.osebaId || user?.id, 0),
+        opis: `[${tabela}] ${String(actionText || '')}`,
+        force: true
       });
     }
   } catch (_) {}
@@ -512,6 +511,11 @@ async function saveCenikGl(payload = {}, user = null) {
   let cenikId;
   if (isEdit) {
     cenikId = toInt(payload._origCenikId, 0);
+    const beforeGl = await queryRunner.queryOne(
+      'SELECT * FROM CENIKGL WHERE CENIK_ID = :cenikId',
+      { cenikId },
+      { db: 'GASTRO' }
+    ).catch(() => null);
     await queryRunner.execute(
       `UPDATE CENIKGL
        SET STROSKOVNO_ID = :strmId,
@@ -529,7 +533,18 @@ async function saveCenikGl(payload = {}, user = null) {
       { strmId, datum, naziv, opis, reklama1, reklama2, reklama3, tipCenika, partnerId, osebaId, now, cenikId },
       { db: 'GASTRO' }
     );
-    await logCenikKronologija(`Posodobljen cenik ${cenikId} (${naziv}, STRM ${strmId})`, user, 'CENIKGL');
+    await kronologijaService.logDetailedDiff({
+      osebaId: toInt(user?.osebaId || user?.id, 0),
+      prefix: `CENIKGL EDIT #${cenikId} (${naziv})`,
+      beforeRow: beforeGl,
+      afterRow: {
+        STROSKOVNO_ID: strmId, DATUM: datum, NAZIV: naziv, OPISCENIKA: opis,
+        REKLAMA1: reklama1, REKLAMA2: reklama2, REKLAMA3: reklama3,
+        TIP_CENIKA: tipCenika, PARTNER_ID: partnerId
+      },
+      priorityFields: ['NAZIV', 'DATUM', 'STROSKOVNO_ID', 'TIP_CENIKA', 'PARTNER_ID'],
+      force: true
+    }).catch(() => {});
   } else {
     const maxRow = await queryRunner.queryOne(
       'SELECT COALESCE(MAX(CENIK_ID), 0) AS MAXID FROM CENIKGL',
@@ -995,6 +1010,11 @@ async function saveCenikVr(cenikId, payload = {}, user = null) {
   const nivo2Id = toNullableInt(art?.NIVO2_ID);
 
   if (isEdit) {
+    const beforeVr = await queryRunner.queryOne(
+      'SELECT * FROM CENIKVR WHERE CENIK_ID = :cId AND NIVO4_ID = :origNivo4Id',
+      { cId, origNivo4Id },
+      { db: 'GASTRO' }
+    ).catch(() => null);
     await queryRunner.execute(
       `UPDATE CENIKVR
        SET NIVO4_ID = :nivo4Id,
@@ -1039,7 +1059,22 @@ async function saveCenikVr(cenikId, payload = {}, user = null) {
         { db: 'GASTRO' }
       ).catch(() => {});
     }
-    await logCenikKronologija(`CENIKVR posodobljen: cenik ${cId}, artikel ${nivo4Id}, cena1=${cena1}, cena2=${cena2}`, user, 'CENIKVR');
+    await kronologijaService.logDetailedDiff({
+      osebaId: toInt(user?.osebaId || user?.id, 0),
+      prefix: `CENIKVR EDIT cenik=${cId} artikel=${nivo4Id} (${naziv})`,
+      beforeRow: beforeVr,
+      afterRow: {
+        NIVO4_ID: nivo4Id, DATUM: datum,
+        NAZIV: naziv, NAZIV_ZA_RAC: nazivZaRac, PLU: plu,
+        VALUTA1_ID: valuta1, CENA1: cena1, VALUTA2_ID: valuta2, CENA2: cena2,
+        VALUTA4_ID: valuta4, CENA4: cena4, TARIFA_ID: tarifaId,
+        NIVO1_ID: nivo1Id, NIVO2_ID: nivo2Id, VRSTA_CENE: vrstaCene,
+        IZVOR_STRM_ID: izvorStrmId, IZVOR_PRIHODEK_ID: izvorPrihodekId,
+        PAKET: paket, TISKALNIK: tiskalnik, BAZENITEM: bazenItem, WEBP: webp
+      },
+      priorityFields: ['CENA1', 'CENA2', 'CENA4', 'TARIFA_ID', 'NAZIV', 'NAZIV_ZA_RAC', 'IZVOR_STRM_ID'],
+      force: true
+    }).catch(() => {});
   } else {
     await queryRunner.execute(
       `INSERT INTO CENIKVR (
