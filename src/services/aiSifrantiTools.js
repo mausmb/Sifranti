@@ -1,13 +1,16 @@
 'use strict';
 
 const { iniService, gdprService, queryRunner, dbManager } = require('@ros/core');
-const { createKronologijaAiTool } = require('@ros/ai-assistant');
+const { createKronologijaAiTool, createAiWizardEngine } = require('@ros/ai-assistant');
 const {
   ALL_SIFRANTI_DEFINITIONS,
   getSifrantBySlug
 } = require('./sifrantiCatalog');
+const { sifrantiWizardConfig } = require('../ai/sifrantiWizardConfig');
 const receptureService = require('../modules/recepture/receptureService');
 const cenikiService = require('../modules/ceniki/cenikiService');
+
+const sifrantiWizard = createAiWizardEngine(sifrantiWizardConfig);
 
 const BLOCKED_WRITE_SLUGS = new Set(['osebje', 'prioritete', 'uporabniki', 'firme']);
 const NIVO1234_SLUGS = new Set(['nivo1', 'nivo2', 'nivo3', 'nivo4', 'nivo4a']);
@@ -17,8 +20,10 @@ const SIFRANTI_AI_SYSTEM_PROMPT = `Si ROS AI Pomočnik v spletni aplikaciji ROS 
 Tvoje zmogljivosti in stroga pravila:
 1. Vedno odgovarjaj v jasni, jedrnati slovenščini. Cene navajaj v EUR z dvema decimalkama.
 2. Za pregled registra šifrantov, iskanje zapisov, artiklov NIVO4, receptur in cenikov uporabi bralna orodja.
-3. UPRAVLJANJE ZASLONA IN FILTROV: Kadar uporabnik reče "odpri šifrant ...", "postavi filter ..." ali "filtriraj seznam po ...", uporabi orodje \`odpri_ali_filtriraj_sifrant\`, da se zaslon takoj osveži v brskalniku.
-4. Pisalne akcije (shranjevanje zapisa šifranta, posodobitev cene v ceniku) delujejo IZKLJUČNO prek potrditvene kartice (preview -> uporabnik klikne Potrdi). Nikoli ne trdi, da je bila akcija že izvedena pred klikom na Potrdi.
+3. UPRAVLJANJE ZASLONA IN FILTROV (STROGA PREDNOST!):
+   - Če je na zaslonu odprta tabela (npr. vrstice odprtega cenika, sestavine recepture, seznam šifranta) in uporabnik napiše "prikaži ...", "filtriraj ...", "poišči ..." brez zahteve po drugem modulu/ceniku, VEDNO uporabi \`filtriraj_trenutno_tabelo\` (ostani na trenutni strani!) oz. \`pocisti_filtre_tabele\` za počistitev filtrov.
+   - Orodje \`odpri_ali_filtriraj_sifrant\` uporabi IZKLJUČNO takrat, ko uporabnik izrecno želi odpreti DRUG šifrant ali DRUG modul.
+4. Pisalne akcije (shranjevanje zapisa šifranta, posodobitev cene v ceniku, kopiranje cenika) delujejo IZKLJUČNO prek potrditvene kartice (preview -> uporabnik klikne Potrdi). Nikoli ne trdi, da je bila akcija že izvedena pred klikom na Potrdi.
 5. STROGE OMEJITVE:
    - Brisanje šifrantnih zapisov, posegi v uporabnike/gesla (OSEBJE) ali pravice (PRIORITETE) preko AI niso dovoljeni.
    - Če je v SIFRANTIINI vklopljen parameter Nivo1234ReadOnly = 1, urejanje NIVO1–NIVO4 ni dovoljeno.
@@ -34,21 +39,8 @@ const SIFRANTI_QUICK_PROMPTS = [
   'Poišči recepture z besedo "juha"'
 ];
 
-function formatSifrantiScreenContext(screenContext = {}) {
-  const lines = [];
-  const p = String(screenContext?.path || '');
-  const mSif = p.match(/^\/sifranti\/([^/?#]+)/);
-  if (mSif) {
-    const def = getSifrantBySlug(mSif[1]);
-    lines.push(`- ODPRT ŠIFRANT NA ZASLONU: ${def ? `${def.title} (slug: ${def.slug}, tabela: ${def.table})` : mSif[1]}`);
-  } else if (p.startsWith('/moduli/nivo4')) {
-    lines.push('- ODPRT MODUL NA ZASLONU: Artikli (NIVO4)');
-  } else if (p.startsWith('/moduli/recepture')) {
-    lines.push('- ODPRT MODUL NA ZASLONU: Recepture');
-  } else if (p.startsWith('/moduli/ceniki')) {
-    lines.push('- ODPRT MODUL NA ZASLONU: Ceniki');
-  }
-  return lines;
+function formatSifrantiScreenContext(screenContext = {}, req = null) {
+  return sifrantiWizard.formatScreenContext(screenContext, req);
 }
 
 function authorizeSifrantiTool({ tool, args, context }) {
@@ -79,6 +71,69 @@ function authorizeSifrantiTool({ tool, args, context }) {
 
 function getSifrantiAiTools({ sifrantiService }) {
   return [
+    ...sifrantiWizard.createStandardGridWizardTools(),
+    {
+      name: 'pregled_vrstic_odprtega_cenika',
+      label: 'Pregled vrstic cenika',
+      mode: 'read',
+      description:
+        'Prebere in analizira vrstice (CENIKVR) konkretnega cenika (privzeto trenutno odprtega na zaslonu). Uporabi za vprašanja kot "kateri artikli imajo ceno 0", "kateri so paketi", "poišči artikel v tem ceniku".',
+      parameters: {
+        type: 'object',
+        properties: {
+          cenikId: { type: 'integer', description: 'CENIK_ID (opcijsko — če ni podan, se vzame iz trenutno odprtega zaslona)' },
+          q: { type: 'string', description: 'Opcijski filter po nazivu, šifri NIVO4 ali PLU' },
+          samoCeneNic: { type: 'boolean', description: 'Če true, vrne samo vrstice s Cena 1 = 0' },
+          samoPaketi: { type: 'boolean', description: 'Če true, vrne samo vrstice s PAKET > 0' }
+        }
+      },
+      execute: async (args, context) => {
+        const matched = sifrantiWizard.matchScreen(context?.screenContext || {});
+        const cenikId = Number(args.cenikId || (matched.screenId.startsWith('cenik') ? matched.entityId : 0) || 0);
+        if (!cenikId) {
+          return { ok: false, summary: 'Navedite CENIK_ID ali najprej odprite cenik.' };
+        }
+        const detail = await cenikiService.loadCenikDetail(cenikId, { hideZero: false });
+        if (!detail) {
+          return { ok: false, summary: `Cenik #${cenikId} ne obstaja.` };
+        }
+        const q = String(args.q || '').trim().toLowerCase();
+        let rows = detail.vrstice || [];
+        if (q) {
+          rows = rows.filter(
+            (v) =>
+              String(v.NIVO4_ID || '').includes(q) ||
+              String(v.PLU || '').includes(q) ||
+              String(v.NAZIV || '').toLowerCase().includes(q) ||
+              String(v.BAZENITEM || '').toLowerCase().includes(q)
+          );
+        }
+        if (args.samoCeneNic) {
+          rows = rows.filter((v) => Number(v.CENA1 || 0) === 0);
+        }
+        if (args.samoPaketi) {
+          rows = rows.filter((v) => Number(v.PAKET || 0) > 0);
+        }
+        return {
+          ok: true,
+          cenikId,
+          cenikNaziv: detail.glava?.NAZIV || '',
+          totalInCenik: (detail.vrstice || []).length,
+          matchedCount: rows.length,
+          summary: `V ceniku #${cenikId} (${detail.glava?.NAZIV || ''}) najdenih ${rows.length} od ${(detail.vrstice || []).length} vrstic.`,
+          items: rows.slice(0, 40).map((v) => ({
+            nivo4Id: v.NIVO4_ID,
+            plu: v.PLU ?? '',
+            naziv: v.NAZIV || '',
+            cena1: Number(v.CENA1 || 0),
+            cena2: Number(v.CENA2 || 0),
+            paket: v.PAKET_LABEL || 'Normal',
+            recept: v.RECEPT_LABEL || 'Ne',
+            sestavaCnt: Number(v.SESTAVA_CNT || 0)
+          }))
+        };
+      }
+    },
     {
       name: 'seznam_sifrantov',
       label: 'Register šifrantov',
@@ -395,49 +450,107 @@ function getSifrantiAiTools({ sifrantiService }) {
         },
         required: ['cenikId', 'nivo4Id', 'novaCena']
       },
-      preview: async (args) => {
-        const cenikId = Number(args.cenikId || 0);
+      preview: async (args, context) => {
+        const matched = sifrantiWizard.matchScreen(context?.screenContext || {});
+        const cenikId = Number(args.cenikId || (matched.screenId.startsWith('cenik') ? matched.entityId : 0) || 0);
         const nivo4Id = Number(args.nivo4Id || 0);
         const novaCena = Number(args.novaCena);
         if (!cenikId || !nivo4Id || !Number.isFinite(novaCena) || novaCena < 0) {
           throw new Error('Navedite veljaven cenikId, nivo4Id in nenegativno novaCena.');
         }
         const vr = await cenikiService.loadCenikVrDetail(cenikId, nivo4Id);
-        if (!vr || !vr.row) {
+        if (!vr || !vr.vrstica) {
           throw new Error(`Artikel NIVO4_ID=${nivo4Id} ne obstaja v ceniku CENIK_ID=${cenikId}.`);
         }
-        const staraCena = Number(vr.row.CENA || 0);
+        const staraCena = Number(vr.vrstica.CENA1 || 0);
         return {
           title: `Sprememba cene v ceniku #${cenikId}`,
-          summary: `Artikel [${nivo4Id}] ${vr.row.NAZIV || ''}: ${staraCena.toFixed(2)} EUR → ${novaCena.toFixed(2)} EUR.`,
-          details: {
-            cenikId,
-            nivo4Id,
-            artikel: vr.row.NAZIV || '',
-            staraCena: Number(staraCena.toFixed(2)),
-            novaCena: Number(novaCena.toFixed(2))
-          }
+          summary: `Artikel [${nivo4Id}] ${vr.vrstica.NAZIV || ''}: ${staraCena.toFixed(2)} EUR → ${novaCena.toFixed(2)} EUR.`,
+          rows: [
+            { label: 'Cenik', value: `#${cenikId} ${vr.glava?.NAZIV || ''}` },
+            { label: 'Artikel', value: `[${nivo4Id}] ${vr.vrstica.NAZIV || ''}` },
+            { label: 'Stara Cena 1', value: `${staraCena.toFixed(2)} EUR` },
+            { label: 'Nova Cena 1', value: `${novaCena.toFixed(2)} EUR` }
+          ]
         };
       },
       execute: async (args, context) => {
-        const cenikId = Number(args.cenikId || 0);
+        const matched = sifrantiWizard.matchScreen(context?.screenContext || {});
+        const cenikId = Number(args.cenikId || (matched.screenId.startsWith('cenik') ? matched.entityId : 0) || 0);
         const nivo4Id = Number(args.nivo4Id || 0);
         const novaCena = Number(args.novaCena);
         const vr = await cenikiService.loadCenikVrDetail(cenikId, nivo4Id);
-        if (!vr || !vr.row) {
+        if (!vr || !vr.vrstica) {
           throw new Error(`Artikel NIVO4_ID=${nivo4Id} ne obstaja v ceniku CENIK_ID=${cenikId}.`);
         }
         const payload = {
-          ...vr.row,
+          ...vr.vrstica,
+          _origNivo4Id: nivo4Id,
           NIVO4_ID: nivo4Id,
-          CENA: novaCena,
-          isEdit: true
+          CENA1: novaCena
         };
-        await cenikiService.saveCenikVr(cenikId, payload, context?.user || null);
+        const out = await cenikiService.saveCenikVr(cenikId, payload, context?.user || null);
+        if (!out.ok) {
+          throw new Error((out.errors || ['Napaka pri shranjevanju cene.']).join(' '));
+        }
         return {
           ok: true,
-          message: `Cena artikla [${nivo4Id}] v ceniku #${cenikId} je posodobljena na ${novaCena.toFixed(2)} EUR.`,
-          reloadPage: true
+          message: `Cena 1 artikla [${nivo4Id}] v ceniku #${cenikId} je posodobljena na ${novaCena.toFixed(2)} EUR.`,
+          refreshPage: true
+        };
+      }
+    },
+    {
+      name: 'kopiraj_cenik_carovnik',
+      label: 'Čarovnik: Kopiraj cenik',
+      mode: 'confirm',
+      description:
+        'Kopira celoten cenik (glavo CENIKGL, vse vrstice CENIKVR in paketne sestave CENIKVR_VR) na izbrano ciljno stroškovno mesto, datum in naziv z opcijskim faktorjem za cene (npr. 1.05 za +5 %). Zahteva potrditev uporabnika.',
+      parameters: {
+        type: 'object',
+        properties: {
+          sourceCenikId: { type: 'integer', description: 'Izvorni CENIK_ID (če ni podan, se vzame trenutno odprti cenik)' },
+          targetStrmId: { type: 'integer', description: 'Ciljno stroškovno mesto (STR_MESTO_ID)' },
+          targetDatum: { type: 'string', description: 'Datum veljavnosti novega cenika (YYYY-MM-DD ali DD.MM.YYYY)' },
+          targetNaziv: { type: 'string', description: 'Naziv novega cenika (največ 20 znakov)' },
+          faktor1: { type: 'number', description: 'Faktor za Cena 1 (privzeto 1, npr. 1.05 za +5 %)' },
+          faktor2: { type: 'number', description: 'Faktor za Cena 2 (privzeto 1)' }
+        },
+        required: ['targetStrmId', 'targetDatum', 'targetNaziv']
+      },
+      preview: async (args, context) => {
+        const matched = sifrantiWizard.matchScreen(context?.screenContext || {});
+        const srcId = Number(args.sourceCenikId || (matched.screenId.startsWith('cenik') ? matched.entityId : 0) || 0);
+        if (!srcId) throw new Error('Navedite izvorni sourceCenikId ali najprej odprite cenik.');
+        const detail = await cenikiService.loadCenikDetail(srcId, { hideZero: false });
+        if (!detail) throw new Error(`Izvorni cenik #${srcId} ne obstaja.`);
+        const f1 = Number(args.faktor1 || 1) || 1;
+        const f2 = Number(args.faktor2 || 1) || 1;
+        return {
+          title: `Kopiranje cenika #${srcId} → ${String(args.targetNaziv || '').slice(0, 20)}`,
+          summary: `Kopiral bom ${(detail.vrstice || []).length} vrstic iz cenika #${srcId} na STRM ${args.targetStrmId} (datum ${args.targetDatum}, faktor C1=${f1}, C2=${f2}).`,
+          rows: [
+            { label: 'Izvorni cenik', value: `#${srcId} ${detail.glava?.NAZIV || ''}` },
+            { label: 'Ciljni STRM', value: String(args.targetStrmId) },
+            { label: 'Nov datum', value: String(args.targetDatum) },
+            { label: 'Nov naziv', value: String(args.targetNaziv || '').slice(0, 20) },
+            { label: 'Faktor Cena 1 / 2', value: `${f1} / ${f2}` },
+            { label: 'Št. vrstic za kopiranje', value: String((detail.vrstice || []).length) }
+          ]
+        };
+      },
+      execute: async (args, context) => {
+        const matched = sifrantiWizard.matchScreen(context?.screenContext || {});
+        const srcId = Number(args.sourceCenikId || (matched.screenId.startsWith('cenik') ? matched.entityId : 0) || 0);
+        const out = await cenikiService.copyCenik(srcId, args, context?.user || null);
+        if (!out.ok) {
+          throw new Error((out.errors || ['Kopiranje cenika ni uspelo.']).join(' '));
+        }
+        return {
+          ok: true,
+          cenikId: out.cenikId,
+          message: `Nov cenik #${out.cenikId} je ustvarjen (kopiranih vrstic: ${out.copiedVr}, sestav: ${out.copiedVrVr}).`,
+          uiEffect: { type: 'navigate', url: `/moduli/ceniki/${out.cenikId}` }
         };
       }
     }

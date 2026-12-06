@@ -6,6 +6,7 @@ const http = require('node:http');
 
 const { initSifrantiConfig, SIFRANTI_INI_CATALOG } = require('../src/config/bootConfig');
 const rosSkupni = require('@ros/skupni');
+const rosAiAssistant = require('@ros/ai-assistant');
 const {
   SIFRANTI_CATEGORIES,
   ALL_SIFRANTI_DEFINITIONS,
@@ -305,7 +306,8 @@ test('7. Vse EJS predloge (Sifranti + @ros/skupni) se uspešno prevedejo brez si
 
   const roots = [
     path.join(__dirname, '..', 'views'),
-    rosSkupni.VIEWS_DIR
+    rosSkupni.VIEWS_DIR,
+    rosAiAssistant.VIEWS_DIR
   ];
 
   const collectEjs = (dir) => {
@@ -368,4 +370,113 @@ test('8. Levi meni (menuConfig.js) pravilno filtrira skupine glede na vlogo in p
 
   const defs = getMenuDefinitionsForPrioritete();
   assert.ok(defs.length >= 25, 'Seznam menuKey definicij za prioritete mora vsebovati vse skupine in postavke');
+});
+
+test('9. Kontekstni AI Wizard: prepozna odprti cenik/stolpce in filtrira trenutno tabelo brez navigacije', async () => {
+  const {
+    formatSifrantiScreenContext,
+    getSifrantiAiTools,
+    authorizeSifrantiTool
+  } = require('../src/services/aiSifrantiTools');
+
+  const screenCtx = {
+    path: '/moduli/ceniki/11246',
+    activeGrids: [
+      { id: 'cenik-vr', columns: ['Nivo 4', 'Plu', 'Naziv', 'Cena 1', 'Cena 2'], rowCount: 42, activeFilters: {} }
+    ]
+  };
+  const ctxLines = formatSifrantiScreenContext(screenCtx);
+  const joined = ctxLines.join('\n');
+  assert.match(joined, /cenik_detail/);
+  assert.match(joined, /11246/);
+  assert.match(joined, /filtriraj_trenutno_tabelo/);
+  assert.match(joined, /Nivo 4, Plu, Naziv, Cena 1, Cena 2/);
+
+  const tools = getSifrantiAiTools({ sifrantiService: {} });
+  const fltTool = tools.find((t) => t.name === 'filtriraj_trenutno_tabelo');
+  const clrTool = tools.find((t) => t.name === 'pocisti_filtre_tabele');
+  const copyTool = tools.find((t) => t.name === 'kopiraj_cenik_carovnik');
+  assert.ok(fltTool && clrTool && copyTool);
+
+  // Filtriranje "bazen" znotraj cenika 11246 -> vrne grid-filter (NE navigate!)
+  const fltRes = await fltTool.execute({ query: 'bazen' }, { screenContext: screenCtx });
+  assert.equal(fltRes.ok, true);
+  assert.equal(fltRes.uiEffect.type, 'grid-filter');
+  assert.equal(fltRes.uiEffect.query, 'bazen');
+  assert.equal(fltRes.uiEffect.defaultColumn, 'Naziv');
+
+  // Počisti filtre
+  const clrRes = await clrTool.execute({}, { screenContext: screenCtx });
+  assert.equal(clrRes.ok, true);
+  assert.equal(clrRes.uiEffect.type, 'grid-filter');
+  assert.equal(clrRes.uiEffect.clear, true);
+
+  // Čarovnik kopiranja zahteva confirm in je blokiran za readOnly uporabnika
+  assert.equal(copyTool.mode, 'confirm');
+  const authDenied = authorizeSifrantiTool({ tool: copyTool, args: {}, context: { user: { readOnly: true } } });
+  assert.equal(authDenied.ok, false);
+});
+
+test('10. AI Admin (ROS_AI_PRAVILA): validacija, predpomnilnik, dinamična injekcija pravil v prompt in zaščita /admin/ai-pravila', async () => {
+  const { aiRulesService } = rosAiAssistant;
+  const { formatSifrantiScreenContext } = require('../src/services/aiSifrantiTools');
+
+  // Validacija pravila
+  assert.equal(aiRulesService.validateRule({ TIP_PRAVILA: 'NAVODILO', NAZIV: '', VSEBINA: '' }).valid, false);
+  const validRule = aiRulesService.validateRule({
+    SCREEN_ID: 'cenik_detail',
+    TIP_PRAVILA: 'SLOVAR',
+    NAZIV: 'Vstopnica = bazen',
+    VSEBINA: 'Kadar uporabnik reče vstopnica, poišči bazen ali kopanje.',
+    VRSTNI_RED: 5,
+    AKTIVNO: 1
+  });
+  assert.equal(validRule.valid, true);
+
+  // Simuliramo pravila v predpomnilniku za SIFRANTI (globalno + cenik_detail + override sistemskega prompta/zaslona/čarovnika + neaktivno + drug zaslon)
+  aiRulesService.setCachedRules('SIFRANTI', [
+    { ID: 1, APP_CODE: 'SIFRANTI', SCREEN_ID: '*', TIP_PRAVILA: 'OMEJITEV', NAZIV: 'Brez brisanja', VSEBINA: 'Nikoli ne briši starih cenikov.', VRSTNI_RED: 10, AKTIVNO: 1 },
+    { ID: 2, APP_CODE: 'SIFRANTI', SCREEN_ID: 'cenik_detail', TIP_PRAVILA: 'SLOVAR', NAZIV: 'Vstopnica', VSEBINA: 'Vstopnica pomeni bazen ali savna.', VRSTNI_RED: 20, AKTIVNO: 1 },
+    { ID: 3, APP_CODE: 'SIFRANTI', SCREEN_ID: 'cenik_detail', TIP_PRAVILA: 'NAVODILO', NAZIV: 'Neaktivno', VSEBINA: 'TO_SE_NE_SME_PRIKAZATI', VRSTNI_RED: 30, AKTIVNO: 0 },
+    { ID: 4, APP_CODE: 'SIFRANTI', SCREEN_ID: 'osebje', TIP_PRAVILA: 'NAVODILO', NAZIV: 'Samo osebje', VSEBINA: 'SAMO_ZA_OSEBJE', VRSTNI_RED: 40, AKTIVNO: 1 },
+    { ID: 5, APP_CODE: 'SIFRANTI', SCREEN_ID: '*', TIP_PRAVILA: 'SISTEMSKI_PROMPT', NAZIV: 'Osnovni sistemski prompt', VSEBINA: 'PRILAGOJENI_SISTEMSKI_PROMPT', VRSTNI_RED: 1, AKTIVNO: 1 },
+    { ID: 6, APP_CODE: 'SIFRANTI', SCREEN_ID: 'cenik_detail', TIP_PRAVILA: 'ZASLON_NAVODILO', NAZIV: 'Zaslon: cenik_detail', VSEBINA: 'UREJENO NAVODILO ZA CENIK <ID> IZ BAZE', VRSTNI_RED: 2, AKTIVNO: 1 },
+    { ID: 7, APP_CODE: 'SIFRANTI', SCREEN_ID: 'cenik_detail', TIP_PRAVILA: 'CAROVNIK', NAZIV: 'Analiza odprtega cenika', VSEBINA: 'PRILAGOJENI_OPIS_CAROVNIKA', VRSTNI_RED: 3, AKTIVNO: 1 }
+  ]);
+
+  try {
+    assert.equal(aiRulesService.resolveSystemPrompt('SIFRANTI', 'FALLBACK'), 'PRILAGOJENI_SISTEMSKI_PROMPT');
+    const joined = formatSifrantiScreenContext({ path: '/moduli/ceniki/11246' }).join('\n');
+    assert.match(joined, /UREJENO NAVODILO ZA CENIK 11246 IZ BAZE/);
+    assert.match(joined, /PRILAGOJENI_OPIS_CAROVNIKA/);
+    assert.match(joined, /DODATNE OMEJITVE ADMINISTRATORJA/);
+    assert.match(joined, /SLOVAR POJMOV IN SINONIMOV/);
+    assert.match(joined, /Nikoli ne briši starih cenikov/);
+    assert.match(joined, /Vstopnica pomeni bazen ali savna/);
+    assert.doesNotMatch(joined, /TO_SE_NE_SME_PRIKAZATI/);
+    assert.doesNotMatch(joined, /SAMO_ZA_OSEBJE/);
+  } finally {
+    aiRulesService.setCachedRules('SIFRANTI', []);
+  }
+  assert.equal(aiRulesService.resolveSystemPrompt('SIFRANTI', 'FALLBACK'), 'FALLBACK');
+
+  // Zaščita poti /admin/ai-pravila (neprijavljen -> 302 na /login)
+  const app = createApp();
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+  try {
+    const res = await new Promise((resolve, reject) => {
+      const req = http.request({ hostname: '127.0.0.1', port, path: '/admin/ai-pravila', method: 'GET' }, (r) => {
+        r.resume();
+        r.on('end', () => resolve({ status: r.statusCode, location: r.headers.location || '' }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(res.status, 302);
+    assert.match(res.location, /^\/(?:login|setup)/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

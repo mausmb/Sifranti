@@ -85,6 +85,7 @@ const SIDEBAR_MENU_GROUPS = [
     items: [
       { menuKey: 'mnuAdminIni', label: 'INI nastavitve', href: '/admin/ini', requiresAdmin: true },
       { menuKey: 'mnuAdminPrioritete', label: 'Prioritete', href: '/admin/prioritete', requiresAdmin: true },
+      { menuKey: 'mnuAdminAiPravila', label: 'AI Pravila', href: '/admin/ai-pravila', requiresAdmin: true },
       { menuKey: 'mnuAdminSetup', label: 'Setup baz', href: '/setup', requiresAdmin: true }
     ]
   }

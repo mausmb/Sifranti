@@ -12,6 +12,7 @@ if (!process.env.NLS_LANG) {
 
 const { initSifrantiConfig } = require('./config/bootConfig');
 const { localConfig, dbManager, iniService, readinessService } = require('@ros/core');
+const rosAiAssistant = require('@ros/ai-assistant');
 const { createApp } = require('./app');
 
 async function start() {
@@ -44,6 +45,7 @@ async function start() {
         );
         readinessService.setPhase('LOADING_INI', 'Nalaganje nastavitev SIFRANTIINI...');
         await iniService.loadIniFromDatabase().catch(() => {});
+        await rosAiAssistant.aiRulesService.loadRulesForApp('SIFRANTI').catch(() => {});
         readinessService.markReady('ROS Šifranti so pripravljeni.');
       } catch (err) {
         readinessService.markDegraded(`Inicializacija baze ni uspela: ${err.message}`);

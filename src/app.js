@@ -21,6 +21,8 @@ const {
 const rosSkupni = require('@ros/skupni');
 const rosUiAssets = require('@ros/ui-assets');
 const rosAiAssistant = require('@ros/ai-assistant');
+const { sifrantiWizardConfig } = require('./ai/sifrantiWizardConfig');
+const { ROSKASA_AI_SYSTEM_PROMPT, rosKasaWizardConfig } = require('./ai/rosKasaWizardConfig');
 const {
   SIFRANTI_AI_SYSTEM_PROMPT,
   SIFRANTI_TRANSCRIBE_PROMPT,
@@ -289,7 +291,7 @@ function createApp(options = {}) {
       getConfig: localConfig.loadConfig,
       getIniParams: iniService.getParams,
       liveSupported: true,
-      systemPrompt: SIFRANTI_AI_SYSTEM_PROMPT,
+      systemPrompt: () => rosAiAssistant.aiRulesService.resolveSystemPrompt('SIFRANTI', SIFRANTI_AI_SYSTEM_PROMPT),
       transcribeContextPrompt: SIFRANTI_TRANSCRIBE_PROMPT,
       formatScreenContext: formatSifrantiScreenContext,
       getTools: () => sifrantiAiTools,
@@ -322,7 +324,7 @@ function createApp(options = {}) {
       resolveApiKey: () => rosAiAssistant.resolveGeminiApiKey({ getConfig: localConfig.loadConfig }),
       getConfig: localConfig.loadConfig,
       getIniParams: iniService.getParams,
-      systemPrompt: SIFRANTI_AI_SYSTEM_PROMPT,
+      systemPrompt: () => rosAiAssistant.aiRulesService.resolveSystemPrompt('SIFRANTI', SIFRANTI_AI_SYSTEM_PROMPT),
       formatScreenContext: formatSifrantiScreenContext,
       getTools: () => sifrantiAiTools,
       authorizeTool: authorizeSifrantiTool,
@@ -367,6 +369,28 @@ function createApp(options = {}) {
       allowMenuSync: false,
       getProjektId: () => Number(iniService.getParams().projektNo || 90),
       menuDefinitions: getMenuDefinitionsForPrioritete()
+    })
+  );
+
+  app.use(
+    '/admin/ai-pravila',
+    requireAdmin,
+    rosAiAssistant.createSharedAiAdminRoutes({
+      appCode: 'SIFRANTI',
+      appTitle: 'ROS Web Šifranti',
+      basePath: '/admin/ai-pravila',
+      systemPrompt: SIFRANTI_AI_SYSTEM_PROMPT,
+      wizardConfig: sifrantiWizardConfig,
+      getTools: () => sifrantiAiTools,
+      extraApps: [
+        {
+          appCode: 'ROSKASA',
+          appTitle: 'ROS Kasa (Mobilna blagajna)',
+          systemPrompt: ROSKASA_AI_SYSTEM_PROMPT,
+          wizardConfig: rosKasaWizardConfig,
+          getTools: () => []
+        }
+      ]
     })
   );
 
