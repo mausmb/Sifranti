@@ -665,6 +665,38 @@ async function recalculateRecepturaPrices(recepturaId, strmId, user) {
   return { ok: true, rowsAffected: res?.rowsAffected ?? 0 };
 }
 
+/**
+ * Brisanje celotne recepture (ARECEPT + GRECEPT) s kontrolo pravic in beleženjem v KRONOLOGIJA.
+ */
+async function deleteReceptura(recepturaId, user) {
+  const id = toInt(recepturaId, 0);
+  if (id <= 0) return { ok: false, error: 'Neveljavna šifra recepture.' };
+
+  const rules = getReceptureIniRules();
+  const isAdmin = Boolean(user?.isAdmin || user?.isXXL);
+  if (rules.nivo1234ReadOnly && !isAdmin) {
+    return { ok: false, error: 'Brisanje receptur ni dovoljeno (Nivo1234ReadOnly = 1).' };
+  }
+
+  const glava = await queryRunner
+    .queryOne('SELECT RECEPTURA_ID, NAZIV FROM GRECEPT WHERE RECEPTURA_ID = :id', { id }, { db: 'GASTRO' })
+    .catch(() => null);
+  if (!glava) return { ok: false, error: `Receptura [${id}] ne obstaja.` };
+
+  await queryRunner.execute('DELETE FROM ARECEPT WHERE RECEPTURA_ID = :id', { id }, { db: 'GASTRO' });
+  await queryRunner.execute('DELETE FROM GRECEPT WHERE RECEPTURA_ID = :id', { id }, { db: 'GASTRO' });
+
+  try {
+    await kronologijaService.logKronologija({
+      osebaId: user?.osebaId || user?.id || 0,
+      opis: `RECEPTURA DELETE ${id} (${glava.NAZIV || ''})`.slice(0, 240),
+      force: true
+    });
+  } catch (_) {}
+
+  return { ok: true, recepturaId: id };
+}
+
 module.exports = {
   getReceptureIniRules,
   getZaklenjenoDoDne,
@@ -675,6 +707,7 @@ module.exports = {
   saveRecepturaGlava,
   saveRecepturaVrstica,
   deleteRecepturaVrstica,
+  deleteReceptura,
   copyRecepturaPoFirmah,
   recalculateRecepturaPrices,
   formatIsoDate

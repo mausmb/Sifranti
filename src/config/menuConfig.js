@@ -43,6 +43,9 @@ const SIDEBAR_MENU_GROUPS = [
     label: 'Materiali (NIVO)',
     icon: '📦',
     items: [
+      { menuKey: 'mnuNivo1', label: 'Nivo 1', href: '/sifranti/nivo1' },
+      { menuKey: 'mnuNivo2', label: 'Nivo 2', href: '/sifranti/nivo2' },
+      { menuKey: 'mnuNivo3', label: 'Nivo 3', href: '/sifranti/nivo3' },
       { menuKey: 'mnuNivo4Pregled', label: 'Nivo 4 — Pregled', href: '/sifranti/nivo4' },
       { menuKey: 'mnuNivo4Vnos', label: 'Nivo 4 — Novi vnos', href: '/moduli/nivo4/vnos' },
       { menuKey: 'mnuNivo5', label: 'Nivo 5 (Črtne kode)', href: '/sifranti/nivo5' },
@@ -130,11 +133,16 @@ function filterMenuForUser(user) {
   return out;
 }
 
+const { SIFRANTI_PRIVILEGE_KEYS } = require('@ros/skupni');
+
 /**
  * Ploski seznam vseh menuKey definicij za @ros/skupni createSharedPrioriteteRoutes.
  */
 function getMenuDefinitionsForPrioritete() {
-  const defs = [];
+  const defs = [
+    { name: SIFRANTI_PRIVILEGE_KEYS.EDIT_ALL, caption: 'Šifranti — Dodajanje in urejanje zapisov' },
+    { name: SIFRANTI_PRIVILEGE_KEYS.DELETE_ALL, caption: 'Šifranti — Brisanje zapisov' }
+  ];
   for (const grp of SIDEBAR_MENU_GROUPS) {
     defs.push({ name: grp.menuKey, caption: `[Skupina] ${grp.label}` });
     for (const item of grp.items || []) {

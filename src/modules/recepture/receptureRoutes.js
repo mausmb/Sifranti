@@ -7,6 +7,7 @@ const {
   saveRecepturaGlava,
   saveRecepturaVrstica,
   deleteRecepturaVrstica,
+  deleteReceptura,
   copyRecepturaPoFirmah,
   recalculateRecepturaPrices
 } = require('./receptureService');
@@ -112,6 +113,19 @@ function createReceptureRoutes() {
       return res.redirect(`/moduli/recepture/${req.params.id}?${qs}msg=${encodeURIComponent(msg)}`);
     } catch (err) {
       return res.redirect(`/moduli/recepture/${req.params.id}?${qs}err=${encodeURIComponent(err.message)}`);
+    }
+  });
+
+  // Briši celotno recepturo (GRECEPT + ARECEPT)
+  router.post('/:id/delete', async (req, res) => {
+    try {
+      const result = await deleteReceptura(req.params.id, req.session?.user);
+      if (!result.ok) {
+        return res.redirect(`/moduli/recepture?err=${encodeURIComponent(result.error)}`);
+      }
+      return res.redirect(`/moduli/recepture?msg=${encodeURIComponent(`Receptura [${req.params.id}] je bila izbrisana.`)}`);
+    } catch (err) {
+      return res.redirect(`/moduli/recepture?err=${encodeURIComponent(err.message)}`);
     }
   });
 

@@ -61,10 +61,19 @@
           <% } else { %>
             <% rows.forEach(function(r) { %>
               <tr class="hover:bg-slate-50">
-                <td class="px-3 py-2 whitespace-nowrap">
+                <td class="px-3 py-2 whitespace-nowrap flex items-center gap-1">
                   <a href="/moduli/recepture/<%= r.RECEPTURA_ID %>" class="inline-block bg-blue-600 hover:bg-blue-700 text-white font-semibold px-2.5 py-1 rounded">
                     Uredi
                   </a>
+                  <form method="POST" action="/moduli/recepture/<%= r.RECEPTURA_ID %>/delete" class="inline"
+                        data-confirm="Ali res želite trajno izbrisati recepturo [<%= r.RECEPTURA_ID %>] <%= r.NAZIV || '' %> in vse njene sestavine?"
+                        data-confirm-title="Brisanje recepture"
+                        data-confirm-danger="1"
+                        data-confirm-ok="Izbriši recepturo">
+                    <button type="submit" class="bg-rose-100 hover:bg-rose-200 text-rose-800 font-semibold px-2 py-1 rounded cursor-pointer">
+                      🗑️ Briši
+                    </button>
+                  </form>
                 </td>
                 <td class="px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap"><%= r.RECEPTURA_ID %></td>
                 <td class="px-3 py-2 font-semibold text-slate-800"><%= r.NAZIV || '' %></td>

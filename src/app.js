@@ -335,9 +335,16 @@ function createApp(options = {}) {
     rosSkupni.createSharedSifrantiRoutes({
       service: sifrantiService,
       getDefBySlug: getSifrantBySlug,
+      getAllDefinitions: () => ALL_SIFRANTI_DEFINITIONS,
+      projektIdResolver: () => Number(iniService.getParams().projektNo || 90),
       basePath: '/sifranti',
       overviewTitle: 'Centralni šifranti',
-      overviewSubtitle: 'Vsi šifranti ROS aplikacij (Splošni, Artikli/NIVO, Nabava, Fakture, CRM)'
+      overviewSubtitle: 'Vsi šifranti ROS aplikacij (Splošni, Artikli/NIVO, Nabava, Fakture, CRM)',
+      nivo4Options: {
+        nivo4aUrl: '/sifranti/nivo4a',
+        nivo5Url: '/sifranti/nivo5',
+        recepturaBaseUrl: '/moduli/recepture'
+      }
     })
   );
 

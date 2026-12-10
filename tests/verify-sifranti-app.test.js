@@ -32,8 +32,8 @@ test('1. Centralni katalog šifrantov vsebuje vseh 5 kategorij in vse znane tabe
   assert.ok(nivo4, 'NIVO4 mora biti v katalogu');
   assert.equal(nivo4.allowCreate, false, 'NIVO4 pregled mora imeti ločen vnos prek kompleksnega modula');
   assert.ok(
-    Array.isArray(nivo4.rowActions) && nivo4.rowActions.some((a) => String(a.hrefTemplate).includes('/moduli/nivo4/vnos/')),
-    'NIVO4 pregled mora imeti povezavo na /moduli/nivo4/vnos'
+    Array.isArray(nivo4.rowActions) && nivo4.rowActions.some((a) => String(a.hrefTemplate).includes('/nivo4/vnos/')),
+    'NIVO4 pregled mora imeti povezavo na skupni kompleksni vnos /nivo4/vnos'
   );
 
   assert.ok(findSifrantByTable('PARTNER').length >= 1);
@@ -44,6 +44,13 @@ test('1. Centralni katalog šifrantov vsebuje vseh 5 kategorij in vse znane tabe
   assert.equal(getSifrantBySlug('nivo4')?.allowCreate, false);
   assert.equal(getSifrantBySlug('nivo4a')?.table, 'NIVO4A');
   assert.equal(getSifrantBySlug('nivo5')?.table, 'NIVO4BAR');
+  assert.equal(getSifrantBySlug('klavzule')?.table, 'KLAVZULA');
+  assert.equal(getSifrantBySlug('klavzule')?.db, 'GASTRO');
+  assert.equal(getSifrantBySlug('klavzule-narocila')?.slug, 'klavzule');
+  assert.equal(getSifrantBySlug('klavzule-fakture'), null, 'DBFAKT klavzule in tujeklavzule so lastne izključno Fakturam');
+  assert.deepEqual(getSifrantBySlug('predloge-obdelave')?.pk, ['AI']);
+  assert.deepEqual(getSifrantBySlug('cenik-gl')?.pk, ['FAKTCENGL_AI']);
+  assert.deepEqual(getSifrantBySlug('devizna-faktura')?.pk, ['VALUTA_ID', 'FIRMA']);
   assert.equal(getSifrantBySlug('neobstojec-slug'), null);
 });
 
@@ -479,4 +486,39 @@ test('10. AI Admin (ROS_AI_PRAVILA): validacija, predpomnilnik, dinamična injek
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('11. NIVO1/NIVO2/NIVO3 šifranti (z F2 NIVO2->NIVO1), allowDelete na vseh šifrantih in grid sortiranje', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { filterMenuForUser } = require('../src/config/menuConfig');
+
+  const n1 = getSifrantBySlug('nivo1');
+  const n2 = getSifrantBySlug('nivo2');
+  const n3 = getSifrantBySlug('nivo3');
+  assert.ok(n1 && n2 && n3, 'NIVO1, NIVO2 in NIVO3 morajo biti registrirani v katalogu');
+
+  const n3Nivo2Col = n3.columns.find((c) => c.name === 'NIVO2_ID');
+  const n3Nivo1Col = n3.columns.find((c) => c.name === 'NIVO1_ID');
+  assert.equal(n3Nivo2Col?.lookup, 'nivo2');
+  assert.equal(n3Nivo1Col?.lookup, 'nivo1');
+  assert.equal(n3Nivo1Col?.virtualExpr, 'N2.NIVO1_ID');
+
+  // Vsi šifranti imajo omogočeno brisanje s potrditvijo
+  assert.equal(ALL_SIFRANTI_DEFINITIONS.every((d) => d.allowDelete === true), true);
+
+  // Levi meni vsebuje Nivo 1, Nivo 2, Nivo 3
+  const menu = filterMenuForUser({ isAdmin: true });
+  const mat = menu.find((g) => g.menuKey === 'mnuMateriali');
+  assert.ok(mat.items.some((i) => i.href === '/sifranti/nivo1'));
+  assert.ok(mat.items.some((i) => i.href === '/sifranti/nivo2'));
+  assert.ok(mat.items.some((i) => i.href === '/sifranti/nivo3'));
+
+  // ros-grid-filter.js vsebuje klik-sortiranje stolpcev (ASC/DESC)
+  const gridJs = fs.readFileSync(
+    path.resolve(__dirname, '..', '..', 'ros-node-shared', 'packages', 'ui-assets', 'vendor', 'ros-grid-filter.js'),
+    'utf8'
+  );
+  assert.match(gridJs, /function initGridHeaderSort/);
+  assert.match(gridJs, /function sortTableByColumn/);
 });
