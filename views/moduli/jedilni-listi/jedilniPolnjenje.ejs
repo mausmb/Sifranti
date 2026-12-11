@@ -1,0 +1,154 @@
+<div
+  class="max-w-5xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    mode: 'vzorec',
+    targetStrmId: '<%= defaults.strmId || '' %>',
+    targetStrmNaziv: '<%= String(defaults.strmNaziv || '').replace(/'/g, '\\\'') %>',
+    sourceStrmId: '<%= defaults.strmId || '' %>',
+    sourceStrmNaziv: '<%= String(defaults.strmNaziv || '').replace(/'/g, '\\\'') %>',
+
+    openF2(target, refName) {
+      window.rosOpenF2Lookup({
+        type: 'strm',
+        title: 'Iskanje stroškovnega mesta (STRM)',
+        returnFocusEl: refName && this.$refs[refName] ? this.$refs[refName] : null,
+        onSelect: (item) => {
+          const id = item.ID ?? item.id ?? '';
+          const naziv = item.NAZIV ?? item.naziv ?? '';
+          if (target === 'target') {
+            this.targetStrmId = id;
+            this.targetStrmNaziv = naziv;
+          } else {
+            this.sourceStrmId = id;
+            this.sourceStrmNaziv = naziv;
+          }
+        }
+      });
+    }
+  }"
+>
+  <!-- Navigacija -->
+  <div class="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200">
+    <a href="/moduli/jedilni-listi?strmId=<%= encodeURIComponent(defaults.strmId || '') %>"
+       class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+      ← Vnos jedilnih listov
+    </a>
+    <a href="/moduli/jedilni-listi/polnjenje"
+       class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">
+      Polnjenje Od — Do
+    </a>
+    <a href="/moduli/jedilni-listi/izpisi?strmId=<%= encodeURIComponent(defaults.strmId || '') %>"
+       class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+      Izpisi &amp; Naročilo po sestavi
+    </a>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <form method="POST" action="/moduli/jedilni-listi/polnjenje"
+        data-dirty-guard="true"
+        data-confirm="Ali res želite izvesti množično polnjenje jedilnih listov za izbrano obdobje?"
+        data-confirm-title="Polnjenje jedilnih listov Od — Do"
+        data-confirm-ok="Izvedi polnjenje"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+    <div>
+      <h1 class="text-sm font-bold text-slate-900">Množično polnjenje jedilnih listov (Od — Do)</h1>
+      <p class="text-xs text-slate-500 mt-0.5">
+        Kopira obstoječe jedilnike iz vzorčnega dneva/intervala ali napolni privzete obroke (PENZION_OBROK = 2, DIM_TIP = 'DA') čez izbrano ciljno obdobje (največ 100 dni, brez podvajanja obstoječih obrokov).
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <label class="p-3 rounded-lg border cursor-pointer flex items-start gap-2.5"
+             :class="mode === 'vzorec' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200'">
+        <input type="radio" name="mode" value="vzorec" x-model="mode" class="mt-0.5" />
+        <div class="text-xs">
+          <div class="font-bold text-slate-900">Kopiraj iz vzorčnega dneva / intervala</div>
+          <div class="text-slate-600 mt-0.5">Prenese glave in vse sestavine (JEDILNI_GL + JEDILNI_VR) iz izbranega izvornega obdobja ciklično čez ciljno obdobje.</div>
+        </div>
+      </label>
+      <label class="p-3 rounded-lg border cursor-pointer flex items-start gap-2.5"
+             :class="mode === 'dim_tip' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200'">
+        <input type="radio" name="mode" value="dim_tip" x-model="mode" class="mt-0.5" />
+        <div class="text-xs">
+          <div class="font-bold text-slate-900">Privzete predloge obrokov (Kopi_mesec / DIM_TIP = 'DA')</div>
+          <div class="text-slate-600 mt-0.5">Ustvari prazne dnevne glave jedilnikov za vse artikle NIVO4 z oznako PENZION_OBROK = 2 in DIM_TIP = 'DA'.</div>
+        </div>
+      </label>
+    </div>
+
+    <!-- Izvor (samo za mode = vzorec) -->
+    <div x-show="mode === 'vzorec'" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+      <div class="text-xs font-bold text-slate-700 uppercase tracking-wide">1. Izvorni vzorec jedilnikov</div>
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <div class="md:col-span-6">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izvorno stroškovno mesto (F2)</label>
+          <div class="flex gap-1.5">
+            <input type="text" name="sourceStrmId" x-model="sourceStrmId" x-ref="srcStrmIn"
+                   @keydown.f2.prevent="openF2('source', 'srcStrmIn')"
+                   class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+            <button type="button" @click="openF2('source', 'srcStrmIn')"
+                    class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+            <input type="text" x-model="sourceStrmNaziv" readonly
+                   class="flex-1 border border-slate-200 bg-white rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+          </div>
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izvor od *</label>
+          <input type="date" name="izvorOd" value="<%= defaults.izvorOd %>"
+                 class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izvor do</label>
+          <input type="date" name="izvorDo" value="<%= defaults.izvorDo %>"
+                 class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Ciljno obdobje -->
+    <div class="p-4 rounded-xl bg-blue-50/40 border border-blue-200 space-y-3">
+      <div class="text-xs font-bold text-slate-800 uppercase tracking-wide">2. Ciljno stroškovno mesto in obdobje polnjenja</div>
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <div class="md:col-span-6">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ciljno stroškovno mesto — STRM * (F2)</label>
+          <div class="flex gap-1.5">
+            <input type="text" name="targetStrmId" x-model="targetStrmId" x-ref="tgtStrmIn" required
+                   @keydown.f2.prevent="openF2('target', 'tgtStrmIn')"
+                   class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+            <button type="button" @click="openF2('target', 'tgtStrmIn')"
+                    class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+            <input type="text" x-model="targetStrmNaziv" readonly
+                   class="flex-1 border border-slate-200 bg-white rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+          </div>
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum od *</label>
+          <input type="date" name="datumOd" value="<%= defaults.datumOd %>" required
+                 class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum do *</label>
+          <input type="date" name="datumDo" value="<%= defaults.datumDo %>" required
+                 class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-2 pt-2">
+      <a href="/moduli/jedilni-listi"
+         class="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        Prekliči
+      </a>
+      <button type="submit"
+              class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+        ✓ Izvedi polnjenje Od — Do
+      </button>
+    </div>
+  </form>
+</div>

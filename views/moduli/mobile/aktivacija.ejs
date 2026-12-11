@@ -1,0 +1,216 @@
+<%
+  const escJs = (v) => String(v ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '')
+    .replace(/\n/g, ' ');
+
+  const activeCount = devices.filter((d) => d.IS_ACTIVE).length;
+  const inactiveCount = devices.length - activeCount;
+%>
+<div class="max-w-7xl mx-auto px-4 py-4 space-y-4">
+  <!-- Zgornja orodna vrstica in zavihki (Naprave / Verzije APK / Verzije EXE) -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/mobile/aktivacija?mode=naprave"
+         class="px-3.5 py-1.5 rounded-lg text-xs font-semibold border <%= mode === 'naprave' ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        📱 Naprave — (De)aktiviraj
+      </a>
+      <a href="/moduli/mobile/aktivacija?mode=apk&datumOd=<%= encodeURIComponent(datumOd) %>"
+         class="px-3.5 py-1.5 rounded-lg text-xs font-semibold border <%= mode === 'apk' ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        🤖 Verzije APK (Android)
+      </a>
+      <a href="/moduli/mobile/aktivacija?mode=exe&datumOd=<%= encodeURIComponent(datumOd) %>"
+         class="px-3.5 py-1.5 rounded-lg text-xs font-semibold border <%= mode === 'exe' ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        🖥️ Verzije EXE (Windows)
+      </a>
+
+      <a href="/moduli/mobile/aktivacija/export.csv?mode=<%= encodeURIComponent(mode) %>&datumOd=<%= encodeURIComponent(datumOd) %>"
+         class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-semibold">
+        ⬇ Izvoz CSV (CP1250)
+      </a>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <a href="/sifranti/mobile-naprave"
+         class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-semibold text-slate-700">
+        Šifrant naprav
+      </a>
+      <a href="/moduli/mobile/prodajna-mesta"
+         class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-semibold text-slate-700">
+        Prodajna mesta
+      </a>
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- ===================================================================== -->
+  <!-- ZAVIHEK 1: NAPRAVE (GASTRO.MOBILE) + 1-KLIK (DE)AKTIVIRAJ             -->
+  <!-- ===================================================================== -->
+  <% if (mode === 'naprave') { %>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
+        <div class="text-[11px] font-semibold text-slate-500 uppercase">Skupaj naprav</div>
+        <div class="text-lg font-extrabold text-slate-900 font-mono"><%= devices.length %></div>
+      </div>
+      <div class="bg-emerald-50/70 rounded-xl border border-emerald-200 p-3 shadow-sm">
+        <div class="text-[11px] font-semibold text-emerald-800 uppercase">Aktivne naprave (A)</div>
+        <div class="text-lg font-extrabold text-emerald-900 font-mono"><%= activeCount %></div>
+      </div>
+      <div class="bg-rose-50/70 rounded-xl border border-rose-200 p-3 shadow-sm">
+        <div class="text-[11px] font-semibold text-rose-800 uppercase">Neaktivne naprave (N)</div>
+        <div class="text-lg font-extrabold text-rose-900 font-mono"><%= inactiveCount %></div>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">Mobilne blagajne in naprave (GASTRO.MOBILE)</h2>
+        <span class="text-[11px] text-slate-500">1-klik preklop aktivnosti (A ↔ N) z zapisom v KRONOLOGIJO</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-3 py-2 text-left font-semibold w-44">Akcije</th>
+              <th class="px-3 py-2 text-right font-semibold">Naprava ID</th>
+              <th class="px-3 py-2 text-left font-semibold">Naziv naprave</th>
+              <th class="px-3 py-2 text-center font-semibold">Status</th>
+              <th class="px-3 py-2 text-left font-semibold">Prodajno mesto</th>
+              <th class="px-3 py-2 text-left font-semibold">POS Tiskalnik</th>
+              <th class="px-3 py-2 text-right font-semibold">MOBINI</th>
+              <th class="px-3 py-2 text-left font-semibold">Opomba</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!devices.length) { %>
+              <tr>
+                <td colspan="8" class="px-4 py-8 text-center text-slate-400">V tabeli MOBILE ni najdenih naprav.</td>
+              </tr>
+            <% } %>
+            <% devices.forEach(function(d) { %>
+              <tr class="hover:bg-blue-50/50">
+                <td class="px-3 py-1.5 whitespace-nowrap flex items-center gap-1.5">
+                  <form method="POST" action="/moduli/mobile/aktivacija/toggle" class="inline"
+                        <% if (d.IS_ACTIVE) { %>
+                          data-confirm="Ali želite deaktivirati napravo [<%= d.MOBILE_ID %>] <%= escJs(d.NAZIV || '') %> (AKTIVNOST: A → N)?"
+                          data-confirm-title="Deaktivacija mobilne naprave"
+                          data-confirm-danger="1"
+                          data-confirm-ok="Deaktiviraj"
+                        <% } %>>
+                    <input type="hidden" name="MOBILE_ID" value="<%= d.MOBILE_ID %>" />
+                    <input type="hidden" name="targetState" value="<%= d.IS_ACTIVE ? 'N' : 'A' %>" />
+                    <button type="submit"
+                            class="px-2.5 py-0.5 rounded text-[11px] font-bold shadow-sm cursor-pointer <%= d.IS_ACTIVE ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white' %>">
+                      <%= d.IS_ACTIVE ? 'Deaktiviraj' : 'Aktiviraj' %>
+                    </button>
+                  </form>
+
+                  <a href="/moduli/mobile/prodajna-mesta?napravaMobini=<%= d.MOBILE_ID %>"
+                     class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[11px] font-semibold"
+                     title="Uredi MOBINI JSON parametre naprave">
+                    ⚙️ INI (<%= d.MOBINI_CNT %>)
+                  </a>
+                </td>
+                <td class="px-3 py-1.5 text-right font-mono font-bold text-slate-900"><%= d.MOBILE_ID %></td>
+                <td class="px-3 py-1.5 font-semibold text-slate-900"><%= d.NAZIV || '' %></td>
+                <td class="px-3 py-1.5 text-center">
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold <%= d.IS_ACTIVE ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' %>">
+                    <%= d.IS_ACTIVE ? 'A — Aktivna' : 'N — Neaktivna' %>
+                  </span>
+                </td>
+                <td class="px-3 py-1.5 text-slate-700">
+                  <% if (d.MOBILE_SETUP_ID) { %>
+                    <a href="/moduli/mobile/prodajna-mesta?setupId=<%= d.MOBILE_SETUP_ID %>" class="hover:underline">
+                      <span class="font-mono text-slate-500">[<%= d.MOBILE_SETUP_ID %>]</span>
+                      <%= d.SETUP_NAZIV || '' %>
+                    </a>
+                  <% } else { %>
+                    <span class="text-slate-400">—</span>
+                  <% } %>
+                </td>
+                <td class="px-3 py-1.5 text-slate-700">
+                  <% if (d.POSPRINTER_ID) { %>
+                    <span class="font-mono text-slate-500">[<%= d.POSPRINTER_ID %>]</span>
+                    <%= d.PRINTER_NAZIV || '' %>
+                  <% } else { %>
+                    <span class="text-slate-400">—</span>
+                  <% } %>
+                </td>
+                <td class="px-3 py-1.5 text-right font-mono text-indigo-700 font-semibold"><%= d.MOBINI_CNT %></td>
+                <td class="px-3 py-1.5 text-slate-600"><%= d.OPOMBA || '' %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- ===================================================================== -->
+  <!-- ZAVIHEK 2 & 3: ZADNJE NAMEŠČENE VERZIJE APK / EXE IZ KRONOLOGIJE      -->
+  <!-- ===================================================================== -->
+  <% if (mode === 'apk' || mode === 'exe') { %>
+    <form method="GET" action="/moduli/mobile/aktivacija"
+          class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-end gap-3">
+      <input type="hidden" name="mode" value="<%= mode %>" />
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pregled prijav v kronologiji od datuma</label>
+        <input type="date" name="datumOd" value="<%= datumOd %>" required
+               class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+      <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        Osveži verzije <%= mode.toUpperCase() %>
+      </button>
+      <span class="text-xs text-slate-500 pb-1">
+        Najdenih zadnjih prijav po obratu in napravi (MAID): <strong class="text-slate-800"><%= versionRows.length %></strong>
+      </span>
+    </form>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+          Zadnje verzije <%= mode.toUpperCase() %> po obratih in napravah (KRONOLOGIJA ⋈ STR_MESTO)
+        </h2>
+        <span class="text-[11px] text-slate-500 font-mono">Filter: OPIS_OPERACIJE LIKE '%<%= mode.toUpperCase() %>%'</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-3 py-2 text-right font-semibold w-24">Obrat ID</th>
+              <th class="px-3 py-2 text-left font-semibold">Naziv stroškovnega mesta</th>
+              <th class="px-3 py-2 text-left font-semibold">Naprava (MAID)</th>
+              <th class="px-3 py-2 text-left font-semibold w-44">Datum in ura zadnje prijave</th>
+              <th class="px-3 py-2 text-left font-semibold">Opis operacije / Verzija <%= mode.toUpperCase() %></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!versionRows.length) { %>
+              <tr>
+                <td colspan="5" class="px-4 py-8 text-center text-slate-400">
+                  Od datuma <%= datumOd %> v KRONOLOGIJI ni najdenih zapisov z oznako <%= mode.toUpperCase() %>.
+                </td>
+              </tr>
+            <% } %>
+            <% versionRows.forEach(function(v) { %>
+              <tr class="hover:bg-blue-50/50">
+                <td class="px-3 py-1.5 text-right font-mono font-bold text-slate-900"><%= v.OBRAT_ID %></td>
+                <td class="px-3 py-1.5 font-medium text-slate-800"><%= v.NAZIV %></td>
+                <td class="px-3 py-1.5 font-mono font-semibold text-indigo-800"><%= v.MAID || '—' %></td>
+                <td class="px-3 py-1.5 font-mono text-slate-600 whitespace-nowrap"><%= v.DATUM_URA_SLO %></td>
+                <td class="px-3 py-1.5 font-mono text-slate-900"><%= v.OPIS_OPERACIJE %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
+</div>

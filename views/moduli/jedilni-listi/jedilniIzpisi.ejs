@@ -1,0 +1,252 @@
+<style>
+  @media print {
+    header,
+    aside,
+    .no-print,
+    .ros-grid-filter-row,
+    [data-grid-filter-ui],
+    thead input {
+      display: none !important;
+    }
+    main {
+      overflow: visible !important;
+    }
+  }
+</style>
+
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    mode: '<%= filters.mode || 'seznam' %>',
+    strmId: '<%= filters.strmId || '' %>',
+    strmNaziv: '<%= String(filters.strmNaziv || '').replace(/'/g, '\\\'') %>',
+    nivo4Od: '<%= filters.nivo4Od || '' %>',
+    nivo4Do: '<%= filters.nivo4Do || '' %>',
+
+    openF2(type, title, target, refName) {
+      window.rosOpenF2Lookup({
+        type,
+        title,
+        returnFocusEl: refName && this.$refs[refName] ? this.$refs[refName] : null,
+        onSelect: (item) => {
+          const id = item.ID ?? item.id ?? '';
+          const naziv = item.NAZIV ?? item.naziv ?? '';
+          if (target === 'strm') {
+            this.strmId = id;
+            this.strmNaziv = naziv;
+          } else if (target === 'n4Od') {
+            this.nivo4Od = id;
+            if (!this.nivo4Do) this.nivo4Do = id;
+          } else if (target === 'n4Do') {
+            this.nivo4Do = id;
+          }
+        }
+      });
+    }
+  }"
+>
+  <!-- Orodna vrstica -->
+  <div class="no-print flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/jedilni-listi?strmId=<%= encodeURIComponent(filters.strmId || '') %>"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ← Vnos jedilnih listov
+      </a>
+      <a href="/moduli/jedilni-listi/izpisi?mode=seznam&strmId=<%= encodeURIComponent(filters.strmId || '') %>&datumOd=<%= encodeURIComponent(filters.datumOd || '') %>&datumDo=<%= encodeURIComponent(filters.datumDo || '') %>"
+         class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= filters.mode === 'seznam' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        1. Seznam jedilnih listov
+      </a>
+      <a href="/moduli/jedilni-listi/izpisi?mode=narocilo&strmId=<%= encodeURIComponent(filters.strmId || '') %>&datumOd=<%= encodeURIComponent(filters.datumOd || '') %>&datumDo=<%= encodeURIComponent(filters.datumDo || '') %>"
+         class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= filters.mode === 'narocilo' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        2. Naročilo po datumu
+      </a>
+      <a href="/moduli/jedilni-listi/izpisi?mode=sestava&strmId=<%= encodeURIComponent(filters.strmId || '') %>&datumOd=<%= encodeURIComponent(filters.datumOd || '') %>&datumDo=<%= encodeURIComponent(filters.datumDo || '') %>"
+         class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= filters.mode === 'sestava' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        3. Naročilo po sestavi (granulacija receptur)
+      </a>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <a href="/moduli/jedilni-listi/izpisi/export.csv?mode=<%= encodeURIComponent(filters.mode) %>&strmId=<%= encodeURIComponent(filters.strmId || '') %>&datumOd=<%= encodeURIComponent(filters.datumOd || '') %>&datumDo=<%= encodeURIComponent(filters.datumDo || '') %>&nivo4Od=<%= encodeURIComponent(filters.nivo4Od || '') %>&nivo4Do=<%= encodeURIComponent(filters.nivo4Do || '') %>"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Izvoz CSV (CP1250)
+      </a>
+      <button type="button" onclick="window.print()"
+              class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        🖨 Natisni
+      </button>
+    </div>
+  </div>
+
+  <!-- Pogoji izpisa -->
+  <form method="GET" action="/moduli/jedilni-listi/izpisi"
+        class="no-print bg-white rounded-xl border border-slate-200 shadow-sm p-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+    <input type="hidden" name="mode" :value="mode" />
+
+    <div class="md:col-span-4">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Stroškovno mesto — STRM (prazno = vsa, F2)</label>
+      <div class="flex gap-1.5">
+        <input type="text" name="strmId" x-model="strmId" x-ref="izpStrmIn" placeholder="Vsa"
+               @keydown.f2.prevent="openF2('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'izpStrmIn')"
+               class="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+        <button type="button" @click="openF2('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'izpStrmIn')"
+                class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+        <input type="text" x-model="strmNaziv" readonly
+               class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-700" />
+      </div>
+    </div>
+
+    <div class="md:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum od *</label>
+      <input type="date" name="datumOd" value="<%= filters.datumOd %>" required
+             class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+    </div>
+    <div class="md:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum do *</label>
+      <input type="date" name="datumDo" value="<%= filters.datumDo %>" required
+             class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+    </div>
+
+    <% if (filters.mode === 'seznam') { %>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Prikaz seznama</label>
+        <select name="prikaz" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+          <option value="analiticno" <%= filters.prikaz !== 'sinteticno' ? 'selected' : '' %>>Analitično (s sestavinami)</option>
+          <option value="sinteticno" <%= filters.prikaz === 'sinteticno' ? 'selected' : '' %>>Sintetično (samo glave)</option>
+        </select>
+      </div>
+      <div class="md:col-span-2 flex items-end gap-1">
+        <input type="text" name="nivo4Od" x-model="nivo4Od" x-ref="n4OdIn" placeholder="Nivo4 od"
+               @keydown.f2.prevent="openF2('nivo4', 'Iskanje NIVO4 od', 'n4Od', 'n4OdIn')"
+               class="w-1/2 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+        <input type="text" name="nivo4Do" x-model="nivo4Do" x-ref="n4DoIn" placeholder="Nivo4 do"
+               @keydown.f2.prevent="openF2('nivo4', 'Iskanje NIVO4 do', 'n4Do', 'n4DoIn')"
+               class="w-1/2 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+      </div>
+    <% } %>
+
+    <div class="<%= filters.mode === 'seznam' ? 'md:col-span-12 flex justify-end' : 'md:col-span-4 flex justify-end' %>">
+      <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        Pripravi izpis
+      </button>
+    </div>
+  </form>
+
+  <!-- Naslov za tisk -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between border-b border-slate-200 pb-2">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900">
+          <% if (report.mode === 'seznam') { %>
+            Seznam jedilnih listov po kriteriju (<%= filters.prikaz === 'sinteticno' ? 'Sintetično' : 'Analitično' %>)
+          <% } else if (report.mode === 'narocilo') { %>
+            Interno naročilo za jedilnike po datumu (brez razčlenitve receptur)
+          <% } else { %>
+            Interno naročilo po datumu in sestavi — granulacija receptur do osnovnih surovin
+          <% } %>
+        </h2>
+        <p class="text-xs text-slate-500">
+          Obdobje: <strong class="font-mono"><%= filters.datumOd %> — <%= filters.datumDo %></strong>
+          <% if (filters.strmId) { %> · STRM: <strong>[<%= filters.strmId %>] <%= filters.strmNaziv %></strong><% } %>
+        </p>
+      </div>
+      <% if (report.mode === 'seznam') { %>
+        <div class="text-xs font-bold text-slate-800">
+          Skupaj znesek: <span class="font-mono"><%= Number(report.skupajZnesek || 0).toFixed(2) %> EUR</span>
+        </div>
+      <% } %>
+    </div>
+
+    <% if (report.cyclesDetected && report.cyclesDetected.length > 0) { %>
+      <div class="px-3 py-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs">
+        Opomba: pri granulaciji je bila zaznana krožna navezava na recepturah (<%= report.cyclesDetected.join(', ') %>) — rekurzija je bila varno ustavljena.
+      </div>
+    <% } %>
+
+    <% if (report.mode === 'seznam') { %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-2.5 py-2 text-right font-semibold">JL ID</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Datum</th>
+              <th class="px-2.5 py-2 text-right font-semibold">STRM</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Veza Nivo4</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Naziv jedilnika / Sestavine</th>
+              <th class="px-2.5 py-2 text-center font-semibold">Obrok</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Št. obr.</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Znesek JL</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!report.rows.length) { %>
+              <tr>
+                <td colspan="8" class="px-4 py-8 text-center text-slate-400">Ni najdenih jedilnih listov za izbrane pogoje.</td>
+              </tr>
+            <% } %>
+            <% report.rows.forEach(function(r) { %>
+              <tr class="hover:bg-blue-50/40 align-top">
+                <td class="px-2.5 py-2 text-right font-mono font-bold">
+                  <a href="/moduli/jedilni-listi/<%= r.JEDILNI_ID %>" class="text-blue-700 hover:underline"><%= r.JEDILNI_ID %></a>
+                </td>
+                <td class="px-2.5 py-2 font-mono whitespace-nowrap"><%= r.DATUM_SLO %></td>
+                <td class="px-2.5 py-2 text-right font-mono"><%= r.STR_MESTO_ID %></td>
+                <td class="px-2.5 py-2 text-right font-mono"><%= r.VEZA_NIVO4_ID ?? '' %></td>
+                <td class="px-2.5 py-2">
+                  <div class="font-bold text-slate-900"><%= r.NAZIV || '' %></div>
+                  <% if (r.VRSTICE && r.VRSTICE.length > 0) { %>
+                    <div class="mt-1 pl-2 border-l-2 border-slate-200 space-y-0.5 text-[11px] text-slate-600">
+                      <% r.VRSTICE.forEach(function(vr) { %>
+                        <div class="flex justify-between gap-3">
+                          <span>[<%= vr.NIVO4_ID %>] <%= vr.NAZIVNIVO4 || '' %></span>
+                          <span class="font-mono whitespace-nowrap">
+                            <%= Number(vr.KOLICINA || 0).toFixed(3) %> <%= vr.ENOTA_NAZIV || '' %> × <%= Number(vr.CENA || 0).toFixed(2) %> = <%= Number(vr.ZNESEK || 0).toFixed(2) %> €
+                          </span>
+                        </div>
+                      <% }); %>
+                    </div>
+                  <% } %>
+                </td>
+                <td class="px-2.5 py-2 text-center font-mono"><%= r.STATUS || '' %></td>
+                <td class="px-2.5 py-2 text-right font-mono"><%= Number(r.ST_OBROKOV || 0).toFixed(0) %></td>
+                <td class="px-2.5 py-2 text-right font-mono font-bold text-slate-900"><%= Number(r.ZNESEK_JL || 0).toFixed(2) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-3 py-2 text-right font-semibold">Šifra Nivo4</th>
+              <th class="px-3 py-2 text-left font-semibold">Naziv artikla / osnovne surovine</th>
+              <th class="px-3 py-2 text-left font-semibold">EM</th>
+              <th class="px-3 py-2 text-right font-semibold">Skupaj količina (Kol × Obr.)</th>
+              <th class="px-3 py-2 text-right font-semibold">Skupaj plan (Plan × Obr.)</th>
+              <th class="px-3 py-2 text-right font-semibold">Št. pojavitev</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!report.rows.length) { %>
+              <tr>
+                <td colspan="6" class="px-4 py-8 text-center text-slate-400">V izbranem obdobju ni vrstic jedilnih listov za izračun naročila.</td>
+              </tr>
+            <% } %>
+            <% report.rows.forEach(function(r) { %>
+              <tr class="hover:bg-blue-50/60">
+                <td class="px-3 py-1.5 text-right font-mono font-bold text-slate-900"><%= r.NIVO4_ID %></td>
+                <td class="px-3 py-1.5 font-medium text-slate-900"><%= r.NAZIV || '' %></td>
+                <td class="px-3 py-1.5 text-slate-700"><%= r.ENOTA_NAZIV || '' %></td>
+                <td class="px-3 py-1.5 text-right font-mono font-bold text-blue-800"><%= Number(r.SKUPAJ_KOLICINA || 0).toFixed(4) %></td>
+                <td class="px-3 py-1.5 text-right font-mono font-semibold text-slate-800"><%= Number(r.SKUPAJ_PLAN || 0).toFixed(4) %></td>
+                <td class="px-3 py-1.5 text-right font-mono text-slate-500"><%= r.ST_POSTAVK || 1 %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+</div>

@@ -1,0 +1,173 @@
+<%
+  const escJs = (v) => String(v ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '')
+    .replace(/\n/g, ' ');
+%>
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    soapUrl: '<%= escJs(soapUrl || defaultSoapUrl) %>',
+    selectedPrinterId: '<%= testResult && testResult.posPrinterId ? testResult.posPrinterId : (printers[0] ? printers[0].POSPRINTER_ID : '') %>'
+  }"
+>
+  <!-- Zgornja orodna vrstica -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/mobile/prodajna-mesta"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ← Prodajna mesta
+      </a>
+      <a href="/sifranti/pos-tiskalniki"
+         class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-800">
+        🖨️ Šifrant POS tiskalnikov
+      </a>
+      <a href="/sifranti/pos-vrste-tiskalnikov"
+         class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-800">
+        🧾 Vrste tiskalnikov (ESC/POS)
+      </a>
+    </div>
+
+    <div class="text-xs text-slate-500">
+      POS tiskalnikov: <strong class="text-slate-800"><%= printers.length %></strong>
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Konfiguracija SOAP URL (Globals.DefUrl / URLWebPrinter) in hitri Test Print -->
+  <form method="POST" action="/moduli/mobile/web-print/test"
+        data-dirty-guard="true"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-xs font-bold text-slate-800 uppercase tracking-wide">SOAP servis WEB Print (PosPrinterTestPrint)</h2>
+      <button type="button"
+              @click="soapUrl = '<%= escJs(defaultSoapUrl) %>'"
+              class="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer">
+        Ponastavi na INI DefUrl
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-6">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">SOAP Service URL (service1.asmx) *</label>
+        <input type="url" name="soapUrl" x-model="soapUrl" required placeholder="https://web.ros.si/ora/r16s/ros/service1.asmx"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izbrani POS tiskalnik *</label>
+        <select name="POSPRINTER_ID" x-model="selectedPrinterId" required
+                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% if (!printers.length) { %>
+            <option value="">(ni vnesenih tiskalnikov)</option>
+          <% } %>
+          <% printers.forEach(function(p) { %>
+            <option value="<%= p.POSPRINTER_ID %>">
+              [#<%= p.POSPRINTER_ID %>] <%= p.LOKACIJA || '' %> (<%= p.TIP_NAZIV || 'Tip ' + p.POSPRINTER_TIP_ID %>)
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <div class="md:col-span-2">
+        <button type="submit"
+                <%= !printers.length ? 'disabled' : '' %>
+                class="w-full px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer">
+          🖨️ Test Print
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <!-- Prikaz rezultata SOAP klica PosPrinterTestPrint -->
+  <% if (testResult) { %>
+    <div class="rounded-xl border shadow-sm p-4 space-y-2.5 <%= testResult.ok ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950' : 'bg-rose-50/70 border-rose-300 text-rose-950' %>">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-[11px] font-bold <%= testResult.ok ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white' %>">
+            <%= testResult.ok ? '✓ SOAP ODGOVOR OK' : '✕ NAPAKA SOAP KLICA' %>
+          </span>
+          <span class="text-xs font-bold">
+            Tiskalnik #<%= testResult.posPrinterId %> — <%= testResult.printerLokacija || '' %>
+          </span>
+        </div>
+        <div class="text-[11px] font-mono opacity-80">
+          HTTP: <%= testResult.httpStatus || '—' %> · Čas: <%= testResult.durationMs %> ms
+        </div>
+      </div>
+
+      <div class="text-xs font-medium bg-white/80 border border-slate-200 rounded-lg px-3 py-2 font-mono break-words">
+        <%= testResult.message %>
+      </div>
+
+      <% if (testResult.rawPreview) { %>
+        <details class="text-[11px]">
+          <summary class="cursor-pointer font-semibold opacity-80 hover:opacity-100">Prikaži surov SOAP XML odgovor</summary>
+          <pre class="mt-1.5 bg-slate-900 text-slate-200 p-2.5 rounded-lg overflow-x-auto text-[11px] whitespace-pre-wrap"><%= testResult.rawPreview %></pre>
+        </details>
+      <% } %>
+    </div>
+  <% } %>
+
+  <!-- Tabela vseh tiskalnikov (GASTRO.POSPRINTER + POSPRINTER_TIP) -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">Seznam POS tiskalnikov (GASTRO.POSPRINTER)</h2>
+      <span class="text-[11px] text-slate-500">Kliknite »Test Print« za takojšen klic SOAP metode PosPrinterTestPrint</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold w-32">Test izpisa</th>
+            <th class="px-3 py-2 text-right font-semibold">Tiskalnik ID</th>
+            <th class="px-3 py-2 text-left font-semibold">Lokacija / IP / Queue</th>
+            <th class="px-3 py-2 text-left font-semibold">Vrsta tiskalnika</th>
+            <th class="px-3 py-2 text-right font-semibold">Št. znakov</th>
+            <th class="px-3 py-2 text-left font-semibold">Firma</th>
+            <th class="px-3 py-2 text-left font-semibold">Labela naročila</th>
+            <th class="px-3 py-2 text-left font-semibold">Opomba</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (!printers.length) { %>
+            <tr>
+              <td colspan="8" class="px-4 py-8 text-center text-slate-400">V tabeli POSPRINTER ni najdenih tiskalnikov.</td>
+            </tr>
+          <% } %>
+          <% printers.forEach(function(p) { %>
+            <tr class="hover:bg-blue-50/50">
+              <td class="px-3 py-1.5 whitespace-nowrap">
+                <form method="POST" action="/moduli/mobile/web-print/test" class="inline">
+                  <input type="hidden" name="POSPRINTER_ID" value="<%= p.POSPRINTER_ID %>" />
+                  <input type="hidden" name="soapUrl" :value="soapUrl" />
+                  <button type="submit"
+                          class="px-2.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shadow-sm cursor-pointer">
+                    🖨️ Test Print
+                  </button>
+                </form>
+              </td>
+              <td class="px-3 py-1.5 text-right font-mono font-bold text-slate-900"><%= p.POSPRINTER_ID %></td>
+              <td class="px-3 py-1.5 font-mono font-semibold text-slate-900"><%= p.LOKACIJA || '' %></td>
+              <td class="px-3 py-1.5 text-slate-700">
+                <span class="font-mono text-slate-500">[<%= p.POSPRINTER_TIP_ID %>]</span>
+                <%= p.TIP_NAZIV || '' %>
+              </td>
+              <td class="px-3 py-1.5 text-right font-mono text-slate-600"><%= p.STEVILOZNAKOV ?? '' %></td>
+              <td class="px-3 py-1.5 font-mono text-slate-600"><%= p.FIRMA || '' %></td>
+              <td class="px-3 py-1.5 text-slate-700"><%= p.LABELA_NAROCILA || '' %></td>
+              <td class="px-3 py-1.5 text-slate-600"><%= p.OPOMBA || '' %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

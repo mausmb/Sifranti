@@ -1,0 +1,1932 @@
+<%
+  const escJs = (v) => String(v ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '')
+    .replace(/\n/g, '\\n');
+
+  const curSetup = activeSetup || null;
+  const rawMobiniClob = deviceMobini
+    ? String(deviceMobini.MOBINI ?? '')
+    : (curSetup ? String(curSetup.MOBINI ?? '') : '');
+
+  // Razčleni polni CLOB JSON brez rezanja dolgih opisov/vrednosti in ga lepo formatiraj (2 presledka)
+  let parsedClobItems = null;
+  let prettyMobiniClob = '';
+  let initialParseError = '';
+  const trimmedClob = rawMobiniClob.trim();
+  if (!trimmedClob) {
+    parsedClobItems = [];
+    prettyMobiniClob = JSON.stringify({ mobini: [] }, null, 2);
+  } else {
+    try {
+      const parsedObj = JSON.parse(trimmedClob);
+      prettyMobiniClob = JSON.stringify(parsedObj, null, 2);
+      const arr = Array.isArray(parsedObj)
+        ? parsedObj
+        : (parsedObj && Array.isArray(parsedObj.mobini)
+          ? parsedObj.mobini
+          : (parsedObj && Array.isArray(parsedObj.MOBINI) ? parsedObj.MOBINI : null));
+      if (Array.isArray(arr)) {
+        parsedClobItems = arr
+          .filter((it) => it && typeof it === 'object')
+          .map((it) => ({
+            naziv: String(it.naziv ?? it.NAZIV ?? '').trim(),
+            vrednost: String(it.vrednost ?? it.VREDNOST ?? ''),
+            opis: String(it.opis ?? it.OPIS ?? '')
+          }))
+          .filter((it) => it.naziv !== '' || it.vrednost !== '' || it.opis !== '');
+      } else if (parsedObj && typeof parsedObj === 'object') {
+        parsedClobItems = Object.entries(parsedObj).map(([k, v]) => ({
+          naziv: String(k || '').trim(),
+          vrednost: v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v ?? ''),
+          opis: ''
+        }));
+      } else {
+        parsedClobItems = [];
+      }
+    } catch (e) {
+      prettyMobiniClob = trimmedClob;
+      initialParseError = 'Opozorilo — obstoječi zapis v CLOB polju ni veljaven JSON: ' + e.message;
+    }
+  }
+
+  const mobiniTargetItems = Array.isArray(parsedClobItems)
+    ? parsedClobItems
+    : (deviceMobini
+      ? (deviceMobini.MOBINI_ITEMS || [])
+      : (curSetup && Array.isArray(curSetup.MOBINI_ITEMS) ? curSetup.MOBINI_ITEMS : []));
+
+  const pmBootPayload = {
+    activeSetupId: curSetup ? curSetup.MOBILE_SETUP_ID : null,
+    activeTab: activeTab || 'setup',
+    filterFirma: String(filters.firma || ''),
+    tocilnicaId: curSetup ? String(curSetup.TOCILNICA_ID ?? '') : '',
+    tocilnicaNaziv: curSetup ? String(curSetup.TOCILNICA_NAZIV || '') : '',
+    kuhinjaId: curSetup ? String(curSetup.KUHINJA_ID ?? '') : '',
+    kuhinjaNaziv: curSetup ? String(curSetup.KUHINJA_NAZIV || '') : '',
+    tipkePosId: curSetup ? String(curSetup.TIPKE_POS_ID ?? '') : '',
+    tipkePosNaziv: curSetup ? String(curSetup.TIPKE_POS_NAZIV || '') : '',
+    firmaId: curSetup ? String(curSetup.FIRMA || '') : '',
+    firmaNaziv: curSetup ? String(curSetup.FIRMA_NAZIV || '') : '',
+    nextMizaOd: String(nextMizaOd ?? 1),
+    mobiniRows: mobiniTargetItems,
+    prettyMobini: prettyMobiniClob || JSON.stringify({ mobini: mobiniTargetItems }, null, 2),
+    initialParseError
+  };
+%>
+<script>
+  window.__pmBoot = <%- JSON.stringify(pmBootPayload).replace(/</g, '\\u003c') %>;
+  window.prodajnaMestaPage = function () {
+    const b = window.__pmBoot || {};
+    return {
+      tab: b.activeTab || 'setup',
+      filterFirma: b.filterFirma || '',
+
+      tocilnicaId: b.tocilnicaId || '',
+      tocilnicaNaziv: b.tocilnicaNaziv || '',
+      kuhinjaId: b.kuhinjaId || '',
+      kuhinjaNaziv: b.kuhinjaNaziv || '',
+      tipkePosId: b.tipkePosId || '',
+      tipkePosNaziv: b.tipkePosNaziv || '',
+      firmaId: b.firmaId || '',
+      firmaNaziv: b.firmaNaziv || '',
+
+      mizaIsEdit: '0',
+      mizaOrigZap: '',
+      mizaOrigNaziv: '',
+      mizaZap: b.nextMizaOd || '1',
+      mizaNaziv: '',
+      mizaRajon: '1',
+
+      mobiniRows: Array.isArray(b.mobiniRows) ? b.mobiniRows.map((r) => ({ ...r })) : [],
+      selectedMobiniIdx: 0,
+      mobiniSortCol: '',
+      mobiniSortDir: 'asc',
+      inlineSearch: '',
+      inlineColNaziv: '',
+      inlineColVrednost: '',
+      inlineColOpis: '',
+      rawJsonText: typeof b.prettyMobini === 'string' ? b.prettyMobini : JSON.stringify({ mobini: [] }, null, 2),
+      rawMobiniError: b.initialParseError || '',
+      mobiniEditSource: 'table',
+
+      // Modalno okno "Mobile Ini" (kot Delphi TfrmMobIni.ShowModal — brez reloada / utripanja strani)
+      mobModalOpen: false,
+      mobModalLoading: false,
+      mobModalSaving: false,
+      mobModalTargetType: 'setup',
+      mobModalTargetId: null,
+      mobModalTitle: '',
+      mobModalSubtitle: '',
+      mobModalRows: [],
+      mobModalSelIdx: 0,
+      mobModalSortCol: '',
+      mobModalSortDir: 'asc',
+      mobModalSearch: '',
+      mobModalColNaziv: '',
+      mobModalColVrednost: '',
+      mobModalColOpis: '',
+      mobModalRawJson: '{\n  "mobini": []\n}',
+      mobModalError: '',
+
+      normSlo(v) {
+        return String(v ?? '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/đ/g, 'd');
+      },
+
+      matchesInlineMobini(row) {
+        if (!row) return false;
+        const g = this.normSlo(this.inlineSearch).trim();
+        if (g) {
+          const hay = this.normSlo(String(row.naziv || '') + ' ' + String(row.vrednost || '') + ' ' + String(row.opis || ''));
+          if (!hay.includes(g)) return false;
+        }
+        const fn = this.normSlo(this.inlineColNaziv).trim();
+        if (fn && !this.normSlo(row.naziv).includes(fn)) return false;
+        const fv = this.normSlo(this.inlineColVrednost).trim();
+        if (fv && !this.normSlo(row.vrednost).includes(fv)) return false;
+        const fo = this.normSlo(this.inlineColOpis).trim();
+        if (fo && !this.normSlo(row.opis).includes(fo)) return false;
+        return true;
+      },
+
+      matchesModalMobini(row) {
+        if (!row) return false;
+        const g = this.normSlo(this.mobModalSearch).trim();
+        if (g) {
+          const hay = this.normSlo(String(row.naziv || '') + ' ' + String(row.vrednost || '') + ' ' + String(row.opis || ''));
+          if (!hay.includes(g)) return false;
+        }
+        const fn = this.normSlo(this.mobModalColNaziv).trim();
+        if (fn && !this.normSlo(row.naziv).includes(fn)) return false;
+        const fv = this.normSlo(this.mobModalColVrednost).trim();
+        if (fv && !this.normSlo(row.vrednost).includes(fv)) return false;
+        const fo = this.normSlo(this.mobModalColOpis).trim();
+        if (fo && !this.normSlo(row.opis).includes(fo)) return false;
+        return true;
+      },
+
+      async openMobiniModal(targetType, targetId) {
+        this.mobModalTargetType = targetType === 'device' ? 'device' : 'setup';
+        this.mobModalTargetId = targetId;
+        this.mobModalOpen = true;
+        this.mobModalLoading = true;
+        this.mobModalSaving = false;
+        this.mobModalError = '';
+        this.mobModalSearch = '';
+        this.mobModalColNaziv = '';
+        this.mobModalColVrednost = '';
+        this.mobModalColOpis = '';
+        this.mobModalSelIdx = 0;
+        this.mobModalTitle = (this.mobModalTargetType === 'device' ? 'Naprava [' : 'Prodajno mesto [') + targetId + ']';
+        this.mobModalSubtitle = 'Nalaganje MOBINI JSON...';
+        try {
+          const res = await fetch('/moduli/mobile/api/mobini/' + encodeURIComponent(this.mobModalTargetType) + '/' + encodeURIComponent(targetId), {
+            headers: { 'Accept': 'application/json' }
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error((data.errors && data.errors.join(' ')) || 'Napaka pri branju MOBINI zapisa.');
+          }
+          this.mobModalTitle = (this.mobModalTargetType === 'device' ? 'Naprava [' : 'Prodajno mesto [') + data.targetId + '] — ' + (data.naziv || '');
+          this.mobModalSubtitle = data.subtitle || '';
+          this.mobModalRows = Array.isArray(data.items) ? data.items.map((r) => ({
+            naziv: String(r.naziv || ''),
+            vrednost: String(r.vrednost ?? ''),
+            opis: String(r.opis ?? '')
+          })) : [];
+          this.mobModalRawJson = typeof data.prettyJson === 'string'
+            ? data.prettyJson
+            : JSON.stringify({ mobini: this.mobModalRows }, null, 2);
+          this.$nextTick(() => {
+            if (this.$refs.mobModalSearchInp) this.$refs.mobModalSearchInp.focus();
+          });
+        } catch (err) {
+          this.mobModalError = err.message || 'Napaka pri nalaganju MOBINI.';
+        } finally {
+          this.mobModalLoading = false;
+        }
+      },
+
+      syncModalTableToJson() {
+        this.mobModalError = '';
+        const clean = this.mobModalRows
+          .filter((r) => String(r.naziv || '').trim() !== '')
+          .map((r) => ({
+            naziv: String(r.naziv || '').trim(),
+            vrednost: String(r.vrednost ?? ''),
+            opis: String(r.opis ?? '')
+          }));
+        this.mobModalRawJson = JSON.stringify({ mobini: clean }, null, 2);
+      },
+
+      onModalRawJsonInput() {
+        this.mobModalError = '';
+        const txt = String(this.mobModalRawJson || '').trim();
+        if (!txt) {
+          this.mobModalRows = [];
+          return;
+        }
+        try {
+          const res = this.parseJsonToRows(txt);
+          this.mobModalRows = res.rows;
+        } catch (e) {
+          this.mobModalError = 'Neveljaven JSON: ' + e.message;
+        }
+      },
+
+      formatModalRawJson() {
+        this.mobModalError = '';
+        const txt = String(this.mobModalRawJson || '').trim();
+        if (!txt) {
+          this.mobModalRows = [];
+          this.mobModalRawJson = JSON.stringify({ mobini: [] }, null, 2);
+          return;
+        }
+        try {
+          const res = this.parseJsonToRows(txt);
+          this.mobModalRows = res.rows;
+          this.mobModalRawJson = JSON.stringify(res.parsed, null, 2);
+        } catch (e) {
+          this.mobModalError = 'Neveljaven JSON: ' + e.message;
+        }
+      },
+
+      navModalMobini(where) {
+        const len = this.mobModalRows.length;
+        if (!len) return;
+        if (where === 'first') this.mobModalSelIdx = 0;
+        else if (where === 'prev') this.mobModalSelIdx = Math.max(0, this.mobModalSelIdx - 1);
+        else if (where === 'next') this.mobModalSelIdx = Math.min(len - 1, this.mobModalSelIdx + 1);
+        else if (where === 'last') this.mobModalSelIdx = len - 1;
+        this.$nextTick(() => {
+          const el = document.getElementById('modmob-naziv-' + this.mobModalSelIdx);
+          if (el) {
+            el.scrollIntoView({ block: 'nearest' });
+            el.focus();
+          }
+        });
+      },
+
+      addModalMobiniRow() {
+        this.mobModalSearch = '';
+        this.mobModalRows.push({ naziv: '', vrednost: '', opis: '' });
+        this.mobModalSelIdx = this.mobModalRows.length - 1;
+        this.syncModalTableToJson();
+        this.$nextTick(() => {
+          const el = document.getElementById('modmob-naziv-' + this.mobModalSelIdx);
+          if (el) {
+            el.scrollIntoView({ block: 'nearest' });
+            el.focus();
+          }
+        });
+      },
+
+      removeModalMobiniRow(idx) {
+        const target = idx !== undefined ? idx : this.mobModalSelIdx;
+        if (target < 0 || target >= this.mobModalRows.length) return;
+        this.mobModalRows.splice(target, 1);
+        if (this.mobModalSelIdx >= this.mobModalRows.length) {
+          this.mobModalSelIdx = Math.max(0, this.mobModalRows.length - 1);
+        }
+        this.syncModalTableToJson();
+      },
+
+      sortModalMobiniBy(col) {
+        if (!['naziv', 'vrednost', 'opis'].includes(col)) return;
+        if (this.mobModalSortCol === col) {
+          this.mobModalSortDir = this.mobModalSortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          this.mobModalSortCol = col;
+          this.mobModalSortDir = 'asc';
+        }
+        const mult = this.mobModalSortDir === 'desc' ? -1 : 1;
+        this.mobModalRows.sort((a, b) => {
+          const va = String(a?.[col] ?? '');
+          const vb = String(b?.[col] ?? '');
+          return va.localeCompare(vb, 'sl', { numeric: true, sensitivity: 'base' }) * mult;
+        });
+        this.syncModalTableToJson();
+      },
+
+      async saveModalMobini() {
+        if (this.mobModalError || this.mobModalSaving) return;
+        this.mobModalSaving = true;
+        try {
+          const saveUrl = this.mobModalTargetType === 'device'
+            ? '/moduli/mobile/prodajna-mesta/naprava/' + encodeURIComponent(this.mobModalTargetId) + '/mobini/save'
+            : '/moduli/mobile/prodajna-mesta/' + encodeURIComponent(this.mobModalTargetId) + '/mobini/save';
+          const res = await fetch(saveUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+              _ajax: '1',
+              _mobiniEditSource: 'json',
+              MOBINI_JSON: this.mobModalRawJson
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error((data.errors && data.errors.join(' ')) || 'Napaka pri zapisu JSON v MOBINI.');
+          }
+
+          // Posodobi števec na gumbu v tabeli prodajnih mest brez osvežitve strani
+          if (this.mobModalTargetType === 'setup') {
+            document.querySelectorAll('[data-mobini-cnt-for="' + this.mobModalTargetId + '"]').forEach((el) => {
+              el.textContent = String(data.count ?? 0);
+            });
+            if (b.activeSetupId !== null && Number(b.activeSetupId) === Number(this.mobModalTargetId)) {
+              try {
+                const parsedRes = this.parseJsonToRows(data.json || this.mobModalRawJson);
+                this.mobiniRows = parsedRes.rows;
+                this.rawJsonText = data.json || this.mobModalRawJson;
+              } catch (_) {}
+            }
+          }
+
+          this.mobModalOpen = false;
+          if (window.uiNotify) {
+            window.uiNotify('MOBINI JSON uspešno shranjen (' + (data.count ?? 0) + ' parametrov).', 'success');
+          }
+        } catch (err) {
+          this.mobModalError = err.message || 'Napaka pri shranjevanju.';
+        } finally {
+          this.mobModalSaving = false;
+        }
+      },
+
+      buildPrettyJsonFromRows() {
+        const clean = this.mobiniRows
+          .filter((r) => String(r.naziv || '').trim() !== '')
+          .map((r) => ({
+            naziv: String(r.naziv || '').trim(),
+            vrednost: String(r.vrednost ?? ''),
+            opis: String(r.opis ?? '')
+          }));
+        return JSON.stringify({ mobini: clean }, null, 2);
+      },
+
+      markMobiniDirty() {
+        if (window.RosDirtyGuard && typeof window.RosDirtyGuard.markDirty === 'function') {
+          window.RosDirtyGuard.markDirty('Spremenjeni parametri MOBINI JSON');
+        }
+      },
+
+      syncTableToJson() {
+        this.mobiniEditSource = 'json';
+        this.rawMobiniError = '';
+        this.rawJsonText = this.buildPrettyJsonFromRows();
+        this.markMobiniDirty();
+      },
+
+      selectMobiniRow(idx) {
+        if (idx < 0 || idx >= this.mobiniRows.length) return;
+        this.selectedMobiniIdx = idx;
+      },
+
+      navMobini(where, gridPrefix) {
+        const len = this.mobiniRows.length;
+        if (!len) return;
+        if (where === 'first') this.selectedMobiniIdx = 0;
+        else if (where === 'prev') this.selectedMobiniIdx = Math.max(0, this.selectedMobiniIdx - 1);
+        else if (where === 'next') this.selectedMobiniIdx = Math.min(len - 1, this.selectedMobiniIdx + 1);
+        else if (where === 'last') this.selectedMobiniIdx = len - 1;
+        this.$nextTick(() => {
+          const el = document.getElementById(gridPrefix + '-naziv-' + this.selectedMobiniIdx);
+          if (el) {
+            el.scrollIntoView({ block: 'nearest' });
+            el.focus();
+          }
+        });
+      },
+
+      addMobiniRow(gridPrefix) {
+        this.mobiniRows.push({ naziv: '', vrednost: '', opis: '' });
+        this.selectedMobiniIdx = this.mobiniRows.length - 1;
+        this.syncTableToJson();
+        this.$nextTick(() => {
+          const el = document.getElementById((gridPrefix || 'mob') + '-naziv-' + this.selectedMobiniIdx);
+          if (el) {
+            el.scrollIntoView({ block: 'nearest' });
+            el.focus();
+          }
+        });
+      },
+
+      removeSelectedMobiniRow() {
+        if (!this.mobiniRows.length) return;
+        const idx = Math.min(Math.max(0, this.selectedMobiniIdx), this.mobiniRows.length - 1);
+        this.removeMobiniRow(idx);
+      },
+
+      removeMobiniRow(idx) {
+        this.mobiniRows.splice(idx, 1);
+        if (this.selectedMobiniIdx >= this.mobiniRows.length) {
+          this.selectedMobiniIdx = Math.max(0, this.mobiniRows.length - 1);
+        }
+        this.syncTableToJson();
+      },
+
+      sortMobiniBy(col) {
+        if (!['naziv', 'vrednost', 'opis'].includes(col)) return;
+        if (this.mobiniSortCol === col) {
+          this.mobiniSortDir = this.mobiniSortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          this.mobiniSortCol = col;
+          this.mobiniSortDir = 'asc';
+        }
+        const mult = this.mobiniSortDir === 'desc' ? -1 : 1;
+        this.mobiniRows.sort((a, b) => {
+          const va = String(a?.[col] ?? '');
+          const vb = String(b?.[col] ?? '');
+          return va.localeCompare(vb, 'sl', { numeric: true, sensitivity: 'base' }) * mult;
+        });
+        this.syncTableToJson();
+      },
+
+      async saveMatrixRowInline(btnEl) {
+        const tr = btnEl && btnEl.closest ? btnEl.closest('tr') : null;
+        if (!tr) return;
+        const setupId = tr.dataset.setupId;
+        const origNaziv = tr.dataset.origNaziv || '';
+        const nazivInp = tr.querySelector('.js-mat-naziv');
+        const vredInp = tr.querySelector('.js-mat-vrednost');
+        const opisInp = tr.querySelector('.js-mat-opis');
+        const naziv = nazivInp ? nazivInp.value.trim() : origNaziv;
+        const vrednost = vredInp ? vredInp.value : '';
+        const opis = opisInp ? opisInp.value : '';
+        if (!naziv) {
+          if (window.uiAlert) window.uiAlert('Naziv MOBINI ključa ne sme biti prazen.');
+          return;
+        }
+        btnEl.disabled = true;
+        const oldLabel = btnEl.textContent;
+        btnEl.textContent = '...';
+        try {
+          const res = await fetch('/moduli/mobile/prodajna-mesta/mobini-upsert-key', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+              _ajax: '1',
+              targetType: 'setup',
+              targetId: setupId,
+              origNaziv,
+              naziv,
+              vrednost,
+              opis
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error((data.errors && data.errors.join(' ')) || 'Napaka pri shranjevanju v MOBINI.');
+          }
+          tr.dataset.origNaziv = naziv;
+          btnEl.textContent = '✓ Shranjeno';
+          btnEl.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+          btnEl.classList.add('bg-slate-700');
+          if (window.uiNotify) {
+            window.uiNotify('Zapisano v MOBINI JSON (PM #' + setupId + ': ' + naziv + ' = ' + vrednost + ')', 'success');
+          }
+          setTimeout(() => {
+            btnEl.textContent = oldLabel;
+            btnEl.classList.remove('bg-slate-700');
+            btnEl.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+            btnEl.disabled = false;
+          }, 1400);
+        } catch (err) {
+          btnEl.textContent = oldLabel;
+          btnEl.disabled = false;
+          if (window.uiAlert) window.uiAlert(err.message || 'Napaka pri shranjevanju.');
+        }
+      },
+
+      parseJsonToRows(txt) {
+        const parsed = JSON.parse(txt);
+        const arr = Array.isArray(parsed)
+          ? parsed
+          : (parsed && Array.isArray(parsed.mobini)
+            ? parsed.mobini
+            : (parsed && Array.isArray(parsed.MOBINI) ? parsed.MOBINI : null));
+        if (Array.isArray(arr)) {
+          return {
+            parsed,
+            rows: arr
+              .filter((it) => it && typeof it === 'object')
+              .map((it) => ({
+                naziv: String(it.naziv ?? it.NAZIV ?? '').trim(),
+                vrednost: String(it.vrednost ?? it.VREDNOST ?? ''),
+                opis: String(it.opis ?? it.OPIS ?? '')
+              }))
+          };
+        }
+        if (parsed && typeof parsed === 'object') {
+          return {
+            parsed,
+            rows: Object.entries(parsed).map(([k, v]) => ({
+              naziv: String(k || '').trim(),
+              vrednost: v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v ?? ''),
+              opis: ''
+            }))
+          };
+        }
+        throw new Error('JSON mora biti objekt {"mobini": [...]} ali seznam parametrov.');
+      },
+
+      onRawJsonInput() {
+        this.mobiniEditSource = 'json';
+        this.rawMobiniError = '';
+        this.markMobiniDirty();
+        const txt = String(this.rawJsonText || '').trim();
+        if (!txt) {
+          this.mobiniRows = [];
+          return;
+        }
+        try {
+          const res = this.parseJsonToRows(txt);
+          this.mobiniRows = res.rows;
+        } catch (e) {
+          this.rawMobiniError = 'Neveljaven JSON: ' + e.message;
+        }
+      },
+
+      formatRawJson() {
+        this.rawMobiniError = '';
+        const txt = String(this.rawJsonText || '').trim();
+        if (!txt) {
+          this.mobiniRows = [];
+          this.rawJsonText = JSON.stringify({ mobini: [] }, null, 2);
+          return;
+        }
+        try {
+          const res = this.parseJsonToRows(txt);
+          this.mobiniRows = res.rows;
+          this.rawJsonText = JSON.stringify(res.parsed, null, 2);
+          this.markMobiniDirty();
+        } catch (e) {
+          this.rawMobiniError = 'Neveljaven JSON: ' + e.message;
+        }
+      },
+
+      loadMizaFromEl(el) {
+        if (!el || !el.dataset) return;
+        this.loadMizaForEdit(el.dataset.zap, el.dataset.naziv, el.dataset.rajon);
+      },
+
+      loadMizaForEdit(zap, naziv, rajon) {
+        this.mizaIsEdit = '1';
+        this.mizaOrigZap = String(zap ?? '');
+        this.mizaOrigNaziv = String(naziv ?? '');
+        this.mizaZap = String(zap ?? '');
+        this.mizaNaziv = String(naziv ?? '');
+        this.mizaRajon = String(rajon ?? 1);
+      },
+
+      resetMizaForm() {
+        this.mizaIsEdit = '0';
+        this.mizaOrigZap = '';
+        this.mizaOrigNaziv = '';
+        this.mizaZap = b.nextMizaOd || '1';
+        this.mizaNaziv = '';
+        this.mizaRajon = '1';
+      },
+
+      openF2(type, title, target, returnRef) {
+        window.rosOpenF2Lookup({
+          type,
+          title,
+          returnFocusEl: returnRef && this.$refs[returnRef] ? this.$refs[returnRef] : null,
+          onSelect: (item) => {
+            const id = item.ID ?? item.id ?? '';
+            const naziv = item.NAZIV ?? item.naziv ?? '';
+            if (target === 'tocilnica') {
+              this.tocilnicaId = id;
+              this.tocilnicaNaziv = naziv;
+            } else if (target === 'kuhinja') {
+              this.kuhinjaId = id;
+              this.kuhinjaNaziv = naziv;
+            } else if (target === 'tipkePos') {
+              this.tipkePosId = id;
+              this.tipkePosNaziv = naziv;
+            } else if (target === 'firma') {
+              this.firmaId = id;
+              this.firmaNaziv = naziv;
+            } else if (target === 'filterFirma') {
+              this.filterFirma = id;
+            }
+            if (target !== 'filterFirma' && window.RosDirtyGuard) {
+              window.RosDirtyGuard.markDirty('Spremenjeno polje F2 na prodajnem mestu');
+            }
+          }
+        });
+      }
+    };
+  };
+</script>
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="prodajnaMestaPage()"
+>
+  <!-- Zgornja orodna vrstica + hitre povezave na vse Mobile šifrante (@ros/skupni) in podmodule -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <a href="/moduli/mobile/prodajna-mesta?isNew=1&firma=<%= encodeURIComponent(filters.firma || '') %>"
+         class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">
+        + Novo prodajno mesto
+      </a>
+      <a href="/moduli/mobile/prodajna-mesta?view=seznam&firma=<%= encodeURIComponent(filters.firma || '') %>"
+         class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= viewMode === 'seznam' && !deviceMobini ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        Prodajna mesta (<%= setups.length %>)
+      </a>
+      <a href="/moduli/mobile/prodajna-mesta?view=matrika&firma=<%= encodeURIComponent(filters.firma || '') %>"
+         class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= viewMode === 'matrika' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+        Matrika MOBINI (vsa PM)
+      </a>
+      <a href="/moduli/mobile/prodajna-mesta/export.csv?firma=<%= encodeURIComponent(filters.firma || '') %>&q=<%= encodeURIComponent(filters.q || '') %>&mobiniQ=<%= encodeURIComponent(filters.mobiniQ || '') %>&mobiniNotIn=<%= filters.mobiniNotIn ? '1' : '' %>"
+         class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Izvoz CSV
+      </a>
+    </div>
+
+    <!-- Povezave na 5 enostavnih @ros/skupni šifrantov + ostale kompleksne Mobile module -->
+    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+      <a href="/sifranti/mobile-naprave" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-semibold text-slate-700">
+        📱 Naprave
+      </a>
+      <a href="/sifranti/mobile-placila" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-semibold text-slate-700">
+        💳 Plačila PM
+      </a>
+      <a href="/sifranti/mobile-printer-naroc" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-semibold text-slate-700">
+        🖨️ Tiskalniki naročil
+      </a>
+      <a href="/sifranti/pos-tiskalniki" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-semibold text-slate-700">
+        🖨️ POS tiskalniki
+      </a>
+      <a href="/sifranti/pos-vrste-tiskalnikov" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 font-semibold text-slate-700">
+        🧾 Vrste tiskalnikov
+      </a>
+      <a href="/moduli/mobile/hitre-tipke<%= curSetup && curSetup.TIPKE_POS_ID ? '?strmId=' + encodeURIComponent(curSetup.TIPKE_POS_ID) : '' %>"
+         class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 font-semibold text-indigo-800">
+        ⌨️ Hitre tipke
+      </a>
+      <a href="/moduli/mobile/web-print" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 font-semibold text-indigo-800">
+        🌐 WEB print
+      </a>
+      <a href="/moduli/mobile/aktivacija" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 font-semibold text-indigo-800">
+        🔌 Aktivacija &amp; Verzije
+      </a>
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- ===================================================================== -->
+  <!-- POSEBNI NAČIN: UREJANJE MOBINI ZA POSAMEZNO NAPRAVO (?napravaMobini=) -->
+  <!-- ===================================================================== -->
+  <% if (deviceMobini) { %>
+    <div class="bg-white rounded-xl border border-indigo-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-3 bg-indigo-950 text-white flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-indigo-300">MOBINI JSON urejevalnik — Mobilna naprava (GASTRO.MOBILE)</div>
+          <h2 class="text-sm font-extrabold">
+            Naprava [<%= deviceMobini.MOBILE_ID %>] — <%= deviceMobini.NAZIV || '' %>
+            <% if (deviceMobini.MOBILE_SETUP_ID) { %>
+              <span class="text-xs font-normal text-indigo-200 ml-2">(Prodajno mesto #<%= deviceMobini.MOBILE_SETUP_ID %> <%= deviceMobini.SETUP_NAZIV || '' %>)</span>
+            <% } %>
+          </h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <a href="/sifranti/mobile-naprave" class="px-3 py-1 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-white text-xs font-semibold">
+            ← Nazaj na Naprave
+          </a>
+          <% if (deviceMobini.MOBILE_SETUP_ID) { %>
+            <a href="/moduli/mobile/prodajna-mesta?setupId=<%= deviceMobini.MOBILE_SETUP_ID %>&tab=mobini"
+               class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold">
+              MOBINI prodajnega mesta #<%= deviceMobini.MOBILE_SETUP_ID %>
+            </a>
+          <% } %>
+        </div>
+      </div>
+
+      <form method="POST"
+            action="/moduli/mobile/prodajna-mesta/naprava/<%= deviceMobini.MOBILE_ID %>/mobini/save"
+            data-dirty-guard="true"
+            data-dirty-message="Na MOBINI nastavitvah naprave imate neshranjene spremembe."
+            class="p-4 space-y-3">
+        <input type="hidden" name="_mobiniEditSource" value="json" />
+
+        <!-- 1. ZGORNJI DEL (KOT V DELPHI FormMobIni DBMemo1): LEPO FORMATIRAN JSON ZAPIS V MOBINI -->
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+              1. JSON zapis v polju <code class="bg-indigo-50 text-indigo-900 px-1.5 py-0.5 rounded">MOBILE.MOBINI</code> (CLOB — sprotno osveževanje iz spodnjega grida)
+            </label>
+            <div class="flex items-center gap-3 text-xs">
+              <span class="text-slate-500">Št. parametrov: <strong class="text-slate-900 font-mono" x-text="mobiniRows.length"></strong></span>
+              <button type="button" @click="formatRawJson()"
+                      class="font-semibold text-blue-700 hover:underline cursor-pointer">
+                ✨ Formatiraj JSON
+              </button>
+            </div>
+          </div>
+          <textarea x-ref="devRawJson" name="MOBINI_JSON" x-model="rawJsonText" @input="onRawJsonInput()" rows="10" spellcheck="false"
+                    class="w-full border border-slate-300 rounded-lg p-3 text-xs leading-relaxed font-mono bg-white text-slate-900 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+          <p x-show="rawMobiniError" x-text="rawMobiniError" class="text-xs text-rose-600 font-semibold"></p>
+        </div>
+
+        <!-- 2. VMESNI ISKALNIK IN NAVIGATOR (KOT V DELPHI incSearch + DBNavigator1 + Dalje/Preklic) -->
+        <div class="bg-slate-100 border border-slate-300 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5 flex-1 min-w-[260px]">
+            <input type="text"
+                   x-model="inlineSearch"
+                   data-dirty-ignore="1"
+                   placeholder="🔍 Hitro iskanje po nazivu, vrednosti ali opisu (npr. SIXTAP, TISKANJE, PINLOGIN)..."
+                   class="w-full max-w-md border border-blue-400 rounded px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <div class="inline-flex items-center rounded border border-slate-300 bg-white overflow-hidden shadow-2xs text-xs">
+              <button type="button" @click="navMobini('first', 'devmob')" title="Prvi zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">⏮</button>
+              <button type="button" @click="navMobini('prev', 'devmob')" title="Prejšnji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">◀</button>
+              <button type="button" @click="navMobini('next', 'devmob')" title="Naslednji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">▶</button>
+              <button type="button" @click="navMobini('last', 'devmob')" title="Zadnji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">⏭</button>
+              <button type="button" @click="addMobiniRow('devmob')" title="Dodaj nov MOBINI parameter (+)" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 border-r border-slate-200 cursor-pointer font-extrabold">+ Dodaj</button>
+              <button type="button" @click="removeSelectedMobiniRow()" title="Izbriši izbrano vrstico (−)" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-800 border-r border-slate-200 cursor-pointer font-bold">− Briši</button>
+              <button type="button" @click="sortMobiniBy('naziv')" title="Razvrsti ključe po abecedi" class="px-2.5 py-1 hover:bg-slate-100 text-slate-700 cursor-pointer font-semibold">⇅ A–Ž</button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button type="submit"
+                    :disabled="Boolean(rawMobiniError)"
+                    class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer">
+              ✓ Dalje (Shrani v MOBINI)
+            </button>
+            <a href="/sifranti/mobile-naprave"
+               class="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-rose-700 text-xs font-bold">
+              ✕ Preklic
+            </a>
+          </div>
+        </div>
+
+        <!-- 3. SPODNJI DEL (KOT V DELPHI DBGrid1): POLNO-ŠIRINSKI UREJEVALNI GRID (naziv | vrednost | opis) -->
+        <div class="border border-slate-300 rounded-lg overflow-hidden bg-white">
+          <div class="max-h-[420px] overflow-y-auto overflow-x-auto">
+            <table id="devMobiniEditGrid" class="min-w-full text-xs border-collapse divide-y divide-slate-200" data-grid-filter="true" data-alpine-filter="1" data-no-sort="1">
+              <thead class="bg-slate-100 text-slate-800 sticky top-0 z-10 border-b border-slate-300">
+                <tr>
+                  <th class="px-2 py-2 text-center font-bold w-8 border-r border-slate-200"></th>
+                  <th @click="sortMobiniBy('naziv')" class="px-2.5 py-2 text-left font-bold w-64 border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                    naziv <span class="text-[10px] opacity-60" x-text="mobiniSortCol === 'naziv' ? (mobiniSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                  </th>
+                  <th @click="sortMobiniBy('vrednost')" class="px-2.5 py-2 text-left font-bold w-64 border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                    vrednost <span class="text-[10px] opacity-60" x-text="mobiniSortCol === 'vrednost' ? (mobiniSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                  </th>
+                  <th @click="sortMobiniBy('opis')" class="px-2.5 py-2 text-left font-bold border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                    opis <span class="text-[10px] opacity-60" x-text="mobiniSortCol === 'opis' ? (mobiniSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                  </th>
+                  <th class="px-2 py-2 text-center font-bold w-14">Briši</th>
+                </tr>
+                <tr class="bg-slate-50 border-t border-slate-200">
+                  <th class="p-1 border-r border-slate-200"></th>
+                  <th class="p-1 border-r border-slate-200"><input type="text" x-model="inlineColNaziv" data-dirty-ignore="1" placeholder="🔍 naziv..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                  <th class="p-1 border-r border-slate-200"><input type="text" x-model="inlineColVrednost" data-dirty-ignore="1" placeholder="🔍 vrednost..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                  <th class="p-1 border-r border-slate-200"><input type="text" x-model="inlineColOpis" data-dirty-ignore="1" placeholder="🔍 opis..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                  <th class="p-1 text-center"><button type="button" x-show="inlineSearch || inlineColNaziv || inlineColVrednost || inlineColOpis" @click="inlineSearch=''; inlineColNaziv=''; inlineColVrednost=''; inlineColOpis='';" class="text-[10px] text-rose-600 font-bold cursor-pointer">✕</button></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                <template x-if="mobiniRows.length === 0">
+                  <tr data-empty-row="1">
+                    <td colspan="5" class="px-4 py-6 text-center text-slate-400">Naprava še nima MOBINI parametrov. Kliknite »+ Dodaj« ali prilepite JSON zgoraj.</td>
+                  </tr>
+                </template>
+                <template x-for="(row, idx) in mobiniRows" :key="'dev-mob-' + idx">
+                  <tr x-show="matchesInlineMobini(row)"
+                      @click="selectMobiniRow(idx)"
+                      :class="selectedMobiniIdx === idx ? 'bg-blue-50/90' : 'hover:bg-slate-50'">
+                    <td class="px-1.5 py-1 text-center font-mono text-[10px] text-slate-700 border-r border-slate-200 select-none"
+                        x-text="selectedMobiniIdx === idx ? '▶' : (idx + 1)"></td>
+                    <td class="p-0.5 border-r border-slate-200">
+                      <input type="text"
+                             :id="'devmob-naziv-' + idx"
+                             x-model="row.naziv"
+                             @focus="selectMobiniRow(idx)"
+                             @input="syncTableToJson()"
+                             maxlength="80"
+                             placeholder="NAZIV_KLJUCA"
+                             class="w-full px-2 py-1 text-xs font-mono font-semibold text-slate-900 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                    </td>
+                    <td class="p-0.5 border-r border-slate-200">
+                      <input type="text"
+                             :id="'devmob-vrednost-' + idx"
+                             x-model="row.vrednost"
+                             @focus="selectMobiniRow(idx)"
+                             @input="syncTableToJson()"
+                             maxlength="4000"
+                             placeholder="Vrednost..."
+                             class="w-full px-2 py-1 text-xs font-mono text-slate-900 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                    </td>
+                    <td class="p-0.5 border-r border-slate-200">
+                      <input type="text"
+                             :id="'devmob-opis-' + idx"
+                             x-model="row.opis"
+                             @focus="selectMobiniRow(idx)"
+                             @input="syncTableToJson()"
+                             maxlength="2000"
+                             placeholder="Opis parametra..."
+                             class="w-full px-2 py-1 text-xs text-slate-700 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                    </td>
+                    <td class="p-0.5 text-center">
+                      <button type="button" @click.stop="removeMobiniRow(idx)"
+                              title="Izbriši parameter iz MOBINI"
+                              class="px-2 py-0.5 rounded hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer">
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      document.addEventListener('DOMContentLoaded', function () {
+        if (window.RosMultiTabGuard && typeof window.RosMultiTabGuard.watchDocument === 'function') {
+          window.RosMultiTabGuard.watchDocument('mobile_device_mobini:<%= deviceMobini.MOBILE_ID %>', 'Naprava MOBINI #<%= deviceMobini.MOBILE_ID %>');
+        }
+      });
+    </script>
+  <% } %>
+
+  <!-- ===================================================================== -->
+  <!-- POGLED: MATRIČNI PREGLED VSEH MOBINI PARAMETROV + PAKETNO BRISANJE    -->
+  <!-- ===================================================================== -->
+  <% if (viewMode === 'matrika' && !deviceMobini) { %>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Filter po firmi + izvoz matrike -->
+      <form method="GET" action="/moduli/mobile/prodajna-mesta"
+            class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-end gap-2.5">
+        <input type="hidden" name="view" value="matrika" />
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Filter Firma (F2)</label>
+          <div class="flex gap-1">
+            <input type="text" name="firma" x-model="filterFirma" x-ref="matFirmaInput" placeholder="Vse firme"
+                   @keydown.f2.prevent="openF2('firma', 'Iskanje firme', 'filterFirma', 'matFirmaInput')"
+                   class="w-28 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+            <button type="button" @click="openF2('firma', 'Iskanje firme', 'filterFirma', 'matFirmaInput')"
+                    class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          </div>
+        </div>
+        <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+          Osveži matriko
+        </button>
+        <a href="/moduli/mobile/prodajna-mesta/mobini-matrix.csv?firma=<%= encodeURIComponent(filters.firma || '') %>"
+           class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-semibold">
+          ⬇ Izvoz matrike CSV (CP1250)
+        </a>
+      </form>
+
+      <!-- Paketno brisanje ključa MOBINI čez vsa prodajna mesta (ekvivalent F7 v FormMobileSetup) -->
+      <form method="POST" action="/moduli/mobile/prodajna-mesta/mobini-delete-key"
+            data-dirty-guard="true"
+            data-confirm="Ali res želite paketno izbrisati vpisani MOBINI ključ iz vseh prikazanih prodajnih mest?"
+            data-confirm-title="Paketno brisanje MOBINI ključa (F7)"
+            data-confirm-danger="1"
+            data-confirm-ok="Izbriši ključ"
+            class="lg:col-span-5 bg-rose-50/60 rounded-xl border border-rose-200 shadow-sm p-3 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="firma" :value="filterFirma" />
+        <div class="flex-1 min-w-[180px]">
+          <label class="block text-[11px] font-bold text-rose-900 mb-1">Paketno brisanje ključa MOBINI (vsa PM / F7)</label>
+          <input type="text" name="keyName" placeholder="npr. TIPKE_POS_ID" required maxlength="40"
+                 class="w-full border border-rose-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+        </div>
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer">
+          Briši ključ povsod
+        </button>
+      </form>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">Matrični pregled MOBINI parametrov po prodajnih mestih</h2>
+        <span class="text-xs text-slate-500">Vrstic: <strong class="text-slate-800"><%= matrixRows.length %></strong></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true" data-grid-id="mobile-matrix-mobini-grid">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-2.5 py-2 text-left font-semibold w-40" data-no-filter="1">Akcija</th>
+              <th class="px-2.5 py-2 text-right font-semibold w-16">PM ID</th>
+              <th class="px-2.5 py-2 text-left font-semibold w-44">Naziv prodajnega mesta</th>
+              <th class="px-2.5 py-2 text-right font-semibold w-20">Točilnica</th>
+              <th class="px-2.5 py-2 text-left font-semibold w-20">Firma</th>
+              <th class="px-2.5 py-2 text-left font-semibold w-52">MOBINI naziv</th>
+              <th class="px-2.5 py-2 text-left font-semibold w-52">MOBINI vrednost (uredi v gridu)</th>
+              <th class="px-2.5 py-2 text-left font-semibold">MOBINI opis (uredi v gridu)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!matrixRows.length) { %>
+              <tr>
+                <td colspan="8" class="px-4 py-8 text-center text-slate-400">Ni podatkov za matrični pregled MOBINI.</td>
+              </tr>
+            <% } %>
+            <% matrixRows.forEach(function(r) { %>
+              <tr class="hover:bg-blue-50/50"
+                  data-setup-id="<%= r.MOBILE_SETUP_ID %>"
+                  data-orig-naziv="<%= r.MOBINI_NAZIV || '' %>">
+                <td class="px-2.5 py-1 whitespace-nowrap flex items-center gap-1">
+                  <button type="button"
+                          @click="saveMatrixRowInline($el)"
+                          title="Zapiši spremenjeno vrstico neposredno v MOBINI JSON tega prodajnega mesta"
+                          class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer">
+                    💾 Zapiši
+                  </button>
+                  <button type="button"
+                          @click="openMobiniModal('setup', <%= r.MOBILE_SETUP_ID %>)"
+                          class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer"
+                          title="Odpri celoten Mobile Ini urejevalnik v modalnem oknu">
+                    ⚙️ Mobile Ini
+                  </button>
+                </td>
+                <td class="px-2.5 py-1 text-right font-mono font-bold text-slate-900"><%= r.MOBILE_SETUP_ID %></td>
+                <td class="px-2.5 py-1 font-medium text-slate-800"><%= r.NAZIV %></td>
+                <td class="px-2.5 py-1 text-right font-mono text-slate-600"><%= r.TOCILNICA_ID %></td>
+                <td class="px-2.5 py-1 font-mono text-slate-600"><%= r.FIRMA %></td>
+                <td class="p-1" data-filter-val="<%= r.MOBINI_NAZIV || '' %>">
+                  <input type="text" value="<%= r.MOBINI_NAZIV || '' %>" maxlength="80" placeholder="NOV_KLJUC"
+                         class="js-mat-naziv w-full border border-slate-200 focus:border-blue-500 rounded px-2 py-1 text-xs font-mono font-semibold text-indigo-900 bg-white" />
+                </td>
+                <td class="p-1" data-filter-val="<%= r.MOBINI_VREDNOST || '' %>">
+                  <input type="text" value="<%= r.MOBINI_VREDNOST || '' %>" maxlength="4000" placeholder="Vrednost..."
+                         @keydown.enter.prevent="saveMatrixRowInline($el.closest('tr').querySelector('button'))"
+                         class="js-mat-vrednost w-full border border-slate-200 focus:border-blue-500 rounded px-2 py-1 text-xs font-mono text-slate-900 bg-white" />
+                </td>
+                <td class="p-1" data-filter-val="<%= r.MOBINI_OPIS || '' %>">
+                  <input type="text" value="<%= r.MOBINI_OPIS || '' %>" maxlength="2000" placeholder="Opis..."
+                         @keydown.enter.prevent="saveMatrixRowInline($el.closest('tr').querySelector('button'))"
+                         class="js-mat-opis w-full border border-slate-200 focus:border-blue-500 rounded px-2 py-1 text-xs text-slate-700 bg-white" />
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- ===================================================================== -->
+  <!-- OSNOVNI POGLED: SEZNAM PRODAJNIH MEST + UREJANJE (SETUP / MIZE / INI) -->
+  <!-- ===================================================================== -->
+  <% if (viewMode === 'seznam' && !deviceMobini) { %>
+    <!-- Filter vrstica (Firma + q + iskalnik po vsebini MOBINI LIKE / NOT LIKE) -->
+    <form method="GET" action="/moduli/mobile/prodajna-mesta"
+          class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-end gap-3">
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Firma (F2)</label>
+        <div class="flex gap-1">
+          <input type="text" name="firma" x-model="filterFirma" x-ref="fltFirmaInput" placeholder="Vse firme"
+                 @keydown.f2.prevent="openF2('firma', 'Iskanje firme', 'filterFirma', 'fltFirmaInput')"
+                 class="w-28 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('firma', 'Iskanje firme', 'filterFirma', 'fltFirmaInput')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+        </div>
+      </div>
+
+      <div class="flex-1 min-w-[200px]">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskanje (ID, naziv, točilnica, firma)</label>
+        <input type="text" name="q" value="<%= filters.q %>" placeholder="Vpišite iskalni niz..."
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <div class="min-w-[200px]">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskalnik v MOBINI JSON</label>
+        <input type="text" name="mobiniQ" value="<%= filters.mobiniQ %>" placeholder="npr. TIPKE_POS_ID..."
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+
+      <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 pb-1.5 cursor-pointer">
+        <input type="checkbox" name="mobiniNotIn" value="1" <%= filters.mobiniNotIn ? 'checked' : '' %> class="rounded border-slate-300" />
+        <span>NI v MOBINI (NOT LIKE)</span>
+      </label>
+
+      <div class="flex items-center gap-2">
+        <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+          Filtriraj
+        </button>
+        <% if (filters.firma || filters.q || filters.mobiniQ) { %>
+          <a href="/moduli/mobile/prodajna-mesta" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs text-slate-700">
+            Počisti
+          </a>
+        <% } %>
+      </div>
+    </form>
+
+    <!-- Tabela prodajnih mest (GASTRO.MOBILE_SETUP) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">Seznam prodajnih mest (GASTRO.MOBILE_SETUP)</h2>
+        <span class="text-[11px] text-slate-500">Kliknite vrstico za urejanje podatkov, miz in MOBINI JSON parametrov</span>
+      </div>
+      <div class="overflow-x-auto max-h-56">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true" data-grid-id="mobile-setups-main-grid">
+          <thead class="bg-slate-800 text-white sticky top-0 z-10">
+            <tr>
+              <th class="px-2.5 py-2 text-left font-semibold w-44">Akcije</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Setup ID</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Naziv</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Firma</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Točilnica</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Naziv točilnice</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Kuhinja</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Tipke POS</th>
+              <th class="px-2.5 py-2 text-center font-semibold">FURS</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Mize</th>
+              <th class="px-2.5 py-2 text-right font-semibold">MOBINI</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!setups.length) { %>
+              <tr>
+                <td colspan="11" class="px-4 py-6 text-center text-slate-400">Ni najdenih prodajnih mest.</td>
+              </tr>
+            <% } %>
+            <% setups.forEach(function(s) {
+              const isSelected = !isNew && curSetup && Number(curSetup.MOBILE_SETUP_ID) === Number(s.MOBILE_SETUP_ID);
+            %>
+              <tr class="<%= isSelected ? 'bg-blue-50 font-medium' : 'hover:bg-slate-50' %> transition-colors">
+                <td class="px-2.5 py-1.5 whitespace-nowrap flex items-center gap-1">
+                  <a href="/moduli/mobile/prodajna-mesta?setupId=<%= s.MOBILE_SETUP_ID %>&tab=setup&firma=<%= encodeURIComponent(filters.firma || '') %>"
+                     class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">
+                    Uredi
+                  </a>
+                  <a href="/moduli/mobile/prodajna-mesta?setupId=<%= s.MOBILE_SETUP_ID %>&tab=mize&firma=<%= encodeURIComponent(filters.firma || '') %>"
+                     class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-semibold"
+                     title="Mize prodajnega mesta">
+                    Mize (<%= s.MIZE_CNT %>)
+                  </a>
+                  <button type="button"
+                          @click="openMobiniModal('setup', <%= s.MOBILE_SETUP_ID %>)"
+                          class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer"
+                          title="Odpri Mobile Ini (urejanje v gridu in zapis JSON v MOBINI brez osvežitve strani)">
+                    ⚙️ MOBINI (<span data-mobini-cnt-for="<%= s.MOBILE_SETUP_ID %>"><%= s.MOBINI_CNT %></span>)
+                  </button>
+                  <% if (s.TIPKE_POS_ID) { %>
+                    <a href="/moduli/mobile/hitre-tipke?strmId=<%= s.TIPKE_POS_ID %>"
+                       class="px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-semibold"
+                       title="Odpri Hitre tipke za TIPKE_POS_ID=<%= s.TIPKE_POS_ID %>">
+                      HT
+                    </a>
+                  <% } %>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-bold text-slate-900"><%= s.MOBILE_SETUP_ID %></td>
+                <td class="px-2.5 py-1.5 font-semibold text-slate-900"><%= s.NAZIV || '' %></td>
+                <td class="px-2.5 py-1.5 font-mono text-slate-600"><%= s.FIRMA || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= s.TOCILNICA_ID ?? '' %></td>
+                <td class="px-2.5 py-1.5 text-slate-600 truncate max-w-[160px]"><%= s.TOCILNICA_NAZIV || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= s.KUHINJA_ID ?? '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= s.TIPKE_POS_ID ?? '' %></td>
+                <td class="px-2.5 py-1.5 text-center font-mono">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold <%= Number(s.FISKALIZACIJA) === 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600' %>">
+                    <%= s.FISKALIZACIJA ?? 0 %>
+                  </span>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= s.MIZE_CNT %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-indigo-700 font-semibold">
+                  <button type="button"
+                          @click="openMobiniModal('setup', <%= s.MOBILE_SETUP_ID %>)"
+                          class="hover:underline cursor-pointer"
+                          title="Odpri Mobile Ini">
+                    <span data-mobini-cnt-for="<%= s.MOBILE_SETUP_ID %>"><%= s.MOBINI_CNT %></span>
+                  </button>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Podrobni urejevalnik izbranega prodajnega mesta (3 zavihki: Podatki, Mize, MOBINI JSON) -->
+    <% if (curSetup) { %>
+      <div id="pmDetailCard" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden scroll-mt-4">
+        <!-- Glava kartice in zavihki -->
+        <div class="px-4 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-blue-600 text-[11px] font-mono font-bold">
+              <%= isNew ? 'NOVO' : ('ID #' + curSetup.MOBILE_SETUP_ID) %>
+            </span>
+            <h3 class="text-sm font-bold truncate">
+              <%= isNew ? 'Vnos novega prodajnega mesta' : (curSetup.NAZIV || 'Prodajno mesto') %>
+            </h3>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" @click="tab = 'setup'"
+                    class="px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition"
+                    :class="tab === 'setup' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'">
+              1. Podatki prodajnega mesta
+            </button>
+            <% if (!isNew) { %>
+              <button type="button" @click="tab = 'mize'"
+                      class="px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition"
+                      :class="tab === 'mize' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'">
+                2. Mize (<%= mize.length %>)
+              </button>
+              <button type="button" @click="tab = 'mobini'"
+                      class="px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition"
+                      :class="tab === 'mobini' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'">
+                3. MOBINI JSON (<span x-text="mobiniRows.length"></span>)
+              </button>
+              <% if (Number(curSetup.MOBILE_SETUP_ID) > 0) { %>
+                <form method="POST" action="/moduli/mobile/prodajna-mesta/<%= curSetup.MOBILE_SETUP_ID %>/delete" class="inline ml-2"
+                      data-confirm="Ali res želite izbrisati prodajno mesto [<%= curSetup.MOBILE_SETUP_ID %>] <%= escJs(curSetup.NAZIV || '') %> (skupaj z njegovimi mizami)?"
+                      data-confirm-title="Brisanje prodajnega mesta"
+                      data-confirm-danger="1"
+                      data-confirm-ok="Izbriši">
+                  <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold cursor-pointer">
+                    🗑️ Briši PM
+                  </button>
+                </form>
+              <% } %>
+            <% } %>
+          </div>
+        </div>
+
+        <!-- ZAVIHEK 1: VSA POLJA MOBILE_SETUP (DialogMobileSetup.dfm) -->
+        <div x-show="tab === 'setup'" <%- activeTab !== 'setup' ? 'x-cloak' : '' %> class="p-4">
+          <form id="mobileSetupForm" method="POST" action="/moduli/mobile/prodajna-mesta/save"
+                data-dirty-guard="true"
+                data-dirty-message="Na prodajnem mestu imate neshranjene spremembe. Ali jih želite shraniti ali zavreči?"
+                class="space-y-5">
+            <input type="hidden" name="_origSetupId" value="<%= isNew ? '' : curSetup.MOBILE_SETUP_ID %>" />
+            <input type="hidden" name="_filterFirma" value="<%= filters.firma || '' %>" />
+
+            <!-- Sklop 1: Osnovno & STRM točilnica / kuhinja / tipke / firma -->
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+                <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">1. Osnovni podatki &amp; STRM povezave</h4>
+                <div class="flex items-center gap-2">
+                  <% if (!isNew) { %>
+                    <button type="button" @click="openMobiniModal('setup', <%= curSetup.MOBILE_SETUP_ID %>)"
+                            class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+                      ⚙️ Mobile Ini — MOBINI (<span x-text="mobiniRows.length"></span>)
+                    </button>
+                  <% } %>
+                  <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+                    ✓ Shrani prodajno mesto
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div class="md:col-span-2">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Prodajno mesto ID *</label>
+                  <input type="number" name="MOBILE_SETUP_ID" value="<%= curSetup.MOBILE_SETUP_ID %>" required
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold bg-white" />
+                </div>
+                <div class="md:col-span-6">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv prodajnega mesta * (max 80)</label>
+                  <input type="text" name="NAZIV" value="<%= curSetup.NAZIV || '' %>" maxlength="80" required
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-4">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Firma (F2)</label>
+                  <div class="flex gap-1">
+                    <input type="text" name="FIRMA" x-model="firmaId" x-ref="firmaInp" maxlength="15"
+                           @keydown.f2.prevent="openF2('firma', 'Iskanje firme (FIRME)', 'firma', 'firmaInp')"
+                           class="w-24 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                    <button type="button" @click="openF2('firma', 'Iskanje firme (FIRME)', 'firma', 'firmaInp')"
+                            class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+                    <input type="text" x-model="firmaNaziv" readonly placeholder="Naziv firme..."
+                           class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-600" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div class="md:col-span-4">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Točilnica STRM (TOCILNICA_ID, F2)</label>
+                  <div class="flex gap-1">
+                    <input type="text" name="TOCILNICA_ID" x-model="tocilnicaId" x-ref="tocInp"
+                           @keydown.f2.prevent="openF2('strm', 'Iskanje STRM točilnice', 'tocilnica', 'tocInp')"
+                           class="w-24 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                    <button type="button" @click="openF2('strm', 'Iskanje STRM točilnice', 'tocilnica', 'tocInp')"
+                            class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+                    <input type="text" x-model="tocilnicaNaziv" readonly placeholder="STRM točilnice..."
+                           class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-600" />
+                  </div>
+                </div>
+
+                <div class="md:col-span-4">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kuhinja STRM (KUHINJA_ID, F2)</label>
+                  <div class="flex gap-1">
+                    <input type="text" name="KUHINJA_ID" x-model="kuhinjaId" x-ref="kuhInp"
+                           @keydown.f2.prevent="openF2('strm', 'Iskanje STRM kuhinje', 'kuhinja', 'kuhInp')"
+                           class="w-24 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                    <button type="button" @click="openF2('strm', 'Iskanje STRM kuhinje', 'kuhinja', 'kuhInp')"
+                            class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+                    <input type="text" x-model="kuhinjaNaziv" readonly placeholder="STRM kuhinje..."
+                           class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-600" />
+                  </div>
+                </div>
+
+                <div class="md:col-span-4">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Hitre tipke POS STRM (TIPKE_POS_ID, F2)</label>
+                  <div class="flex gap-1">
+                    <input type="text" name="TIPKE_POS_ID" x-model="tipkePosId" x-ref="tipInp"
+                           @keydown.f2.prevent="openF2('strm', 'Iskanje STRM za hitre tipke', 'tipkePos', 'tipInp')"
+                           class="w-24 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                    <button type="button" @click="openF2('strm', 'Iskanje STRM za hitre tipke', 'tipkePos', 'tipInp')"
+                            class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+                    <input type="text" x-model="tipkePosNaziv" readonly placeholder="STRM hitrih tipk..."
+                           class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-600" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sklop 2: FURS fiskalizacija & HIS -->
+            <div class="space-y-3">
+              <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-200 pb-1">2. FURS fiskalizacija &amp; HIS povezava</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3">
+                <div class="md:col-span-2">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fiskalizacija (0/1)</label>
+                  <select name="FISKALIZACIJA" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                    <option value="1" <%= Number(curSetup.FISKALIZACIJA ?? 1) === 1 ? 'selected' : '' %>>1 — Da (FURS)</option>
+                    <option value="0" <%= Number(curSetup.FISKALIZACIJA ?? 1) === 0 ? 'selected' : '' %>>0 — Ne</option>
+                  </select>
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">F_POS_ID</label>
+                  <input type="number" name="F_POS_ID" value="<%= curSetup.F_POS_ID ?? '' %>"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">F_POSLOVNI_PROSTOR_ID</label>
+                  <input type="number" name="F_POSLOVNI_PROSTOR_ID" value="<%= curSetup.F_POSLOVNI_PROSTOR_ID ?? '' %>"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Davčna za FURS (max 25)</label>
+                  <input type="text" name="DAVCNA_ZAFURS" value="<%= curSetup.DAVCNA_ZAFURS || '' %>" maxlength="25"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Certifikat (max 25)</label>
+                  <input type="text" name="CERTIFIKAT" value="<%= curSetup.CERTIFIKAT || '' %>" maxlength="25"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+                </div>
+
+                <div class="md:col-span-2">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">ZOI lokalno (D/N)</label>
+                  <select name="ZOI_LOKALNO" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                    <option value="" <%= !curSetup.ZOI_LOKALNO ? 'selected' : '' %>>—</option>
+                    <option value="D" <%= String(curSetup.ZOI_LOKALNO || '').toUpperCase() === 'D' ? 'selected' : '' %>>D — Da</option>
+                    <option value="N" <%= String(curSetup.ZOI_LOKALNO || '').toUpperCase() === 'N' ? 'selected' : '' %>>N — Ne</option>
+                  </select>
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">HIS destinacija</label>
+                  <input type="number" name="HIS_DESTINACIJA" value="<%= curSetup.HIS_DESTINACIJA ?? '' %>"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">HIS obrat</label>
+                  <input type="number" name="HIS_OBRAT" value="<%= curSetup.HIS_OBRAT ?? '' %>"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Sklop 3: Izpis glave in zahval računa -->
+            <div class="space-y-3">
+              <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-200 pb-1">3. Izpis glave računa, poslovne enote in zahvale</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3">
+                <div class="md:col-span-4">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv podjetja (max 30)</label>
+                  <input type="text" name="NAZIVPODJETJA" value="<%= curSetup.NAZIVPODJETJA || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-4">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naslov podjetja (max 30)</label>
+                  <input type="text" name="NASLOVPODJETJA" value="<%= curSetup.NASLOVPODJETJA || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-4">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">DDV podjetja (max 25)</label>
+                  <input type="text" name="DDVPODJETJA" value="<%= curSetup.DDVPODJETJA || '' %>" maxlength="25"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+                </div>
+
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv prodajnega mesta na rač. (30)</label>
+                  <input type="text" name="NAZIVPRODAJNEGAMESTA" value="<%= curSetup.NAZIVPRODAJNEGAMESTA || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">PE prodajnega mesta (30)</label>
+                  <input type="text" name="OBRATPRODAJNEGAMESTA" value="<%= curSetup.OBRATPRODAJNEGAMESTA || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naslov PE (30)</label>
+                  <input type="text" name="NASLOVPRODAJNEGA" value="<%= curSetup.NASLOVPRODAJNEGA || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv »Stregel vas je« (30)</label>
+                  <input type="text" name="NAZIVSTREGELVASJE" value="<%= curSetup.NAZIVSTREGELVASJE || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Zahvala 1 (max 30)</label>
+                  <input type="text" name="NAZIVZAHVALA1" value="<%= curSetup.NAZIVZAHVALA1 || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Zahvala 2 (max 30)</label>
+                  <input type="text" name="NAZIVZAHVALA2" value="<%= curSetup.NAZIVZAHVALA2 || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Zahvala 3 (max 30)</label>
+                  <input type="text" name="NAZIVZAHVALA3" value="<%= curSetup.NAZIVZAHVALA3 || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Zahvala 4 (max 30)</label>
+                  <input type="text" name="NAZIVZAHVALA4" value="<%= curSetup.NAZIVZAHVALA4 || '' %>" maxlength="30"
+                         class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Sklop 4: Barve/Stili & Popusti / Pogrinjki / NFC -->
+            <div class="space-y-3">
+              <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-200 pb-1">4. Barve/Stili, Popusti, Pogrinjki &amp; NFC prijava</h4>
+              <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">HT Style (10)</label>
+                  <input type="text" name="HTSTYLENAME" value="<%= curSetup.HTSTYLENAME || '' %>" maxlength="10"
+                         class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">HT Color (D/N)</label>
+                  <input type="text" name="HTCOLOR" value="<%= curSetup.HTCOLOR || '' %>" maxlength="1"
+                         class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono uppercase bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pogrinjki (D/N)</label>
+                  <select name="VNOSPOGRINJKOV" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                    <option value="" <%= !curSetup.VNOSPOGRINJKOV ? 'selected' : '' %>>—</option>
+                    <option value="D" <%= String(curSetup.VNOSPOGRINJKOV || '').toUpperCase() === 'D' ? 'selected' : '' %>>D</option>
+                    <option value="N" <%= String(curSetup.VNOSPOGRINJKOV || '').toUpperCase() === 'N' ? 'selected' : '' %>>N</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Popust 99 (D/N)</label>
+                  <select name="POPUST99" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                    <option value="D" <%= String(curSetup.POPUST99 || 'D').toUpperCase() === 'D' ? 'selected' : '' %>>D</option>
+                    <option value="N" <%= String(curSetup.POPUST99 || '').toUpperCase() === 'N' ? 'selected' : '' %>>N</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Lojalnost (D/N)</label>
+                  <select name="POPUSTLOJALNOST" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                    <option value="" <%= !curSetup.POPUSTLOJALNOST ? 'selected' : '' %>>—</option>
+                    <option value="D" <%= String(curSetup.POPUSTLOJALNOST || '').toUpperCase() === 'D' ? 'selected' : '' %>>D</option>
+                    <option value="N" <%= String(curSetup.POPUSTLOJALNOST || '').toUpperCase() === 'N' ? 'selected' : '' %>>N</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kred. kart. (D/N)</label>
+                  <select name="KKARTICEVPLACILIH" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                    <option value="" <%= !curSetup.KKARTICEVPLACILIH ? 'selected' : '' %>>—</option>
+                    <option value="D" <%= String(curSetup.KKARTICEVPLACILIH || '').toUpperCase() === 'D' ? 'selected' : '' %>>D</option>
+                    <option value="N" <%= String(curSetup.KKARTICEVPLACILIH || '').toUpperCase() === 'N' ? 'selected' : '' %>>N</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izpis pop. (D/N)</label>
+                  <select name="POPUSTIZPIS" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                    <option value="D" <%= String(curSetup.POPUSTIZPIS || 'D').toUpperCase() === 'D' ? 'selected' : '' %>>D</option>
+                    <option value="N" <%= String(curSetup.POPUSTIZPIS || '').toUpperCase() === 'N' ? 'selected' : '' %>>N</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">NFC prijava (D/N)</label>
+                  <select name="NFCPRIJAVA" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                    <option value="" <%= !curSetup.NFCPRIJAVA ? 'selected' : '' %>>—</option>
+                    <option value="D" <%= String(curSetup.NFCPRIJAVA || '').toUpperCase() === 'D' ? 'selected' : '' %>>D</option>
+                    <option value="N" <%= String(curSetup.NFCPRIJAVA || '').toUpperCase() === 'N' ? 'selected' : '' %>>N</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-200 flex justify-end gap-2">
+              <a href="/moduli/mobile/prodajna-mesta" class="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                Prekliči
+              </a>
+              <button type="submit" class="px-5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+                ✓ Shrani prodajno mesto
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- ZAVIHEK 2: MIZE (MOBILE_SETUP_MIZE — posamezni vnos, paketno kreiranje, Novi sort / ZAP) -->
+        <% if (!isNew) { %>
+          <div x-show="tab === 'mize'" <%- activeTab !== 'mize' ? 'x-cloak' : '' %> class="p-4 space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <!-- Posamezna miza (dodaj / uredi) -->
+              <form method="POST" action="/moduli/mobile/prodajna-mesta/<%= curSetup.MOBILE_SETUP_ID %>/mize/save"
+                    data-dirty-guard="true"
+                    class="lg:col-span-5 bg-slate-50 rounded-xl border border-slate-200 p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <h4 class="text-xs font-bold text-slate-800 uppercase" x-text="mizaIsEdit === '1' ? 'Uredi mizo' : '+ Dodaj posamezno mizo'"></h4>
+                  <button type="button" x-show="mizaIsEdit === '1'" @click="resetMizaForm()"
+                          class="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer">
+                    Nov vnos
+                  </button>
+                </div>
+                <input type="hidden" name="_isEdit" :value="mizaIsEdit" />
+                <input type="hidden" name="_origZap" :value="mizaOrigZap" />
+                <input type="hidden" name="_origNaziv" :value="mizaOrigNaziv" />
+
+                <div class="grid grid-cols-12 gap-2">
+                  <div class="col-span-3">
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">ZAP / Sort</label>
+                    <input type="number" name="ZAP" x-model="mizaZap" required
+                           class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                  </div>
+                  <div class="col-span-6">
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv mize * (max 40)</label>
+                    <input type="text" name="NAZIV" x-model="mizaNaziv" maxlength="40" required placeholder="npr. Miza 1"
+                           class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                  </div>
+                  <div class="col-span-3">
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Rajon</label>
+                    <input type="number" name="RAJON" x-model="mizaRajon" required
+                           class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                  </div>
+                </div>
+                <div class="flex justify-end">
+                  <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
+                    Shrani mizo
+                  </button>
+                </div>
+              </form>
+
+              <!-- Paketno kreiranje miz (FormMobileMize.btnCreateMizeClick) -->
+              <form method="POST" action="/moduli/mobile/prodajna-mesta/<%= curSetup.MOBILE_SETUP_ID %>/mize/batch-create"
+                    data-dirty-guard="true"
+                    data-confirm="Ali želite paketno kreirati mize po izbranih parametrih?"
+                    data-confirm-title="Paketno kreiranje miz"
+                    class="lg:col-span-5 bg-blue-50/50 rounded-xl border border-blue-200 p-3 space-y-2.5">
+                <h4 class="text-xs font-bold text-blue-950 uppercase">Paketno kreiranje miz (Predpona Od — Do)</h4>
+                <div class="grid grid-cols-12 gap-2">
+                  <div class="col-span-4">
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Predpona</label>
+                    <input type="text" name="predpona" value="Miza" maxlength="30"
+                           class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+                  </div>
+                  <div class="col-span-3">
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Od</label>
+                    <input type="number" name="od" value="<%= nextMizaOd %>" min="1" required
+                           class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                  </div>
+                  <div class="col-span-3">
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Do</label>
+                    <input type="number" name="do" value="<%= nextMizaDo %>" min="1" required
+                           class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                  </div>
+                  <div class="col-span-2">
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Rajon</label>
+                    <input type="number" name="rajon" value="1" min="1" required
+                           class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <label class="inline-flex items-center gap-1.5 text-xs text-rose-800 font-medium cursor-pointer">
+                    <input type="checkbox" name="clearExisting" value="1" class="rounded border-rose-300" />
+                    <span>Najprej pobriši obstoječe mize</span>
+                  </label>
+                  <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer">
+                    Kreiraj mize
+                  </button>
+                </div>
+              </form>
+
+              <!-- Preštevilči zaporedje (btnNoviSortClick) -->
+              <div class="lg:col-span-2 bg-slate-50 rounded-xl border border-slate-200 p-3 flex flex-col justify-between">
+                <div>
+                  <h4 class="text-xs font-bold text-slate-800 uppercase">Novi sort / ZAP</h4>
+                  <p class="text-[11px] text-slate-500 mt-1">Preštevilči zaporedje miz (ZAP) zvezno od 1 naprej.</p>
+                </div>
+                <form method="POST" action="/moduli/mobile/prodajna-mesta/<%= curSetup.MOBILE_SETUP_ID %>/mize/renumber"
+                      data-confirm="Ali res želite preštevilčiti zaporedje miz od 1 naprej?"
+                      data-confirm-title="Preštevilčenje miz (Novi sort)">
+                  <button type="submit" class="w-full mt-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold cursor-pointer">
+                    ⇅ Preštevilči 1..N
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Tabela miz -->
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+                <thead class="bg-slate-800 text-white">
+                  <tr>
+                    <th class="px-3 py-2 text-left font-semibold w-32">Akcije</th>
+                    <th class="px-3 py-2 text-right font-semibold w-28">ZAP / Sort</th>
+                    <th class="px-3 py-2 text-left font-semibold">Naziv mize</th>
+                    <th class="px-3 py-2 text-right font-semibold w-28">Rajon</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <% if (!mize.length) { %>
+                    <tr>
+                      <td colspan="4" class="px-4 py-6 text-center text-slate-400">Prodajno mesto še nima definiranih miz.</td>
+                    </tr>
+                  <% } %>
+                  <% mize.forEach(function(m) { %>
+                    <tr class="hover:bg-blue-50/50">
+                      <td class="px-3 py-1.5 whitespace-nowrap flex items-center gap-1">
+                        <button type="button"
+                                data-zap="<%= m.ZAP %>"
+                                data-naziv="<%= m.NAZIV || '' %>"
+                                data-rajon="<%= m.RAJON ?? 1 %>"
+                                @click="loadMizaFromEl($el)"
+                                class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer">
+                          Uredi
+                        </button>
+                        <form method="POST" action="/moduli/mobile/prodajna-mesta/<%= curSetup.MOBILE_SETUP_ID %>/mize/delete" class="inline"
+                              data-confirm="Ali res želite izbrisati mizo »<%= escJs(m.NAZIV || '') %>« (ZAP=<%= m.ZAP %>)?"
+                              data-confirm-title="Brisanje mize"
+                              data-confirm-danger="1"
+                              data-confirm-ok="Izbriši">
+                          <input type="hidden" name="ZAP" value="<%= m.ZAP %>" />
+                          <input type="hidden" name="NAZIV" value="<%= m.NAZIV || '' %>" />
+                          <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
+                            Briši
+                          </button>
+                        </form>
+                      </td>
+                      <td class="px-3 py-1.5 text-right font-mono font-bold text-slate-900"><%= m.ZAP %></td>
+                      <td class="px-3 py-1.5 font-medium text-slate-900"><%= m.NAZIV || '' %></td>
+                      <td class="px-3 py-1.5 text-right font-mono text-slate-700"><%= m.RAJON ?? 1 %></td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- ZAVIHEK 3: MOBILE INI — UREJANJE V GRIDU IN ZAPIS JSON V MOBINI (FormMobIni) -->
+          <div x-show="tab === 'mobini'" <%- activeTab !== 'mobini' ? 'x-cloak' : '' %> class="p-4">
+            <form method="POST"
+                  action="/moduli/mobile/prodajna-mesta/<%= curSetup.MOBILE_SETUP_ID %>/mobini/save"
+                  data-dirty-guard="true"
+                  data-dirty-message="Na MOBINI parametrih prodajnega mesta imate neshranjene spremembe."
+                  class="space-y-3">
+              <input type="hidden" name="_mobiniEditSource" value="json" />
+
+              <!-- 1. ZGORNJI DEL (KOT V DELPHI FormMobIni DBMemo1): LEPO FORMATIRAN JSON ZAPIS V MOBINI -->
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <label class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                    1. JSON zapis v polju <code class="bg-indigo-50 text-indigo-900 px-1.5 py-0.5 rounded">MOBILE_SETUP.MOBINI</code> (CLOB — sprotno osveževanje iz spodnjega grida)
+                  </label>
+                  <div class="flex items-center gap-3 text-xs">
+                    <span class="text-slate-500">Št. parametrov: <strong class="text-slate-900 font-mono" x-text="mobiniRows.length"></strong></span>
+                    <button type="button" @click="formatRawJson()"
+                            class="font-semibold text-blue-700 hover:underline cursor-pointer">
+                      ✨ Formatiraj JSON
+                    </button>
+                  </div>
+                </div>
+                <textarea x-ref="pmRawJson" name="MOBINI_JSON" x-model="rawJsonText" @input="onRawJsonInput()" rows="10" spellcheck="false"
+                          class="w-full border border-slate-300 rounded-lg p-3 text-xs leading-relaxed font-mono bg-white text-slate-900 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                <p x-show="rawMobiniError" x-text="rawMobiniError" class="text-xs text-rose-600 font-semibold"></p>
+              </div>
+
+              <!-- 2. VMESNI ISKALNIK IN NAVIGATOR (KOT V DELPHI incSearch + DBNavigator1 + Dalje/Preklic) -->
+              <div class="bg-slate-100 border border-slate-300 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5 flex-1 min-w-[260px]">
+                  <input type="text"
+                         x-model="inlineSearch"
+                         data-dirty-ignore="1"
+                         placeholder="🔍 Hitro iskanje po nazivu, vrednosti ali opisu (npr. SIXTAP, TISKANJE, PINLOGIN)..."
+                         class="w-full max-w-md border border-blue-400 rounded px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <div class="inline-flex items-center rounded border border-slate-300 bg-white overflow-hidden shadow-2xs text-xs">
+                    <button type="button" @click="navMobini('first', 'pmmob')" title="Prvi zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">⏮</button>
+                    <button type="button" @click="navMobini('prev', 'pmmob')" title="Prejšnji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">◀</button>
+                    <button type="button" @click="navMobini('next', 'pmmob')" title="Naslednji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">▶</button>
+                    <button type="button" @click="navMobini('last', 'pmmob')" title="Zadnji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">⏭</button>
+                    <button type="button" @click="addMobiniRow('pmmob')" title="Dodaj nov MOBINI parameter (+)" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 border-r border-slate-200 cursor-pointer font-extrabold">+ Dodaj</button>
+                    <button type="button" @click="removeSelectedMobiniRow()" title="Izbriši izbrano vrstico (−)" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-800 border-r border-slate-200 cursor-pointer font-bold">− Briši</button>
+                    <button type="button" @click="sortMobiniBy('naziv')" title="Razvrsti ključe po abecedi" class="px-2.5 py-1 hover:bg-slate-100 text-slate-700 cursor-pointer font-semibold">⇅ A–Ž</button>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <button type="submit"
+                          :disabled="Boolean(rawMobiniError)"
+                          class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer">
+                    ✓ Dalje (Shrani v MOBINI)
+                  </button>
+                  <button type="button" @click="tab = 'setup'"
+                          class="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-rose-700 text-xs font-bold cursor-pointer">
+                    ✕ Preklic
+                  </button>
+                </div>
+              </div>
+
+              <!-- 3. SPODNJI DEL (KOT V DELPHI DBGrid1): POLNO-ŠIRINSKI UREJEVALNI GRID (naziv | vrednost | opis) -->
+              <div class="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                <div class="max-h-[420px] overflow-y-auto overflow-x-auto">
+                  <table id="pmMobiniEditGrid" class="min-w-full text-xs border-collapse divide-y divide-slate-200" data-grid-filter="true" data-alpine-filter="1" data-no-sort="1">
+                    <thead class="bg-slate-100 text-slate-800 sticky top-0 z-10 border-b border-slate-300">
+                      <tr>
+                        <th class="px-2 py-2 text-center font-bold w-8 border-r border-slate-200"></th>
+                        <th @click="sortMobiniBy('naziv')" class="px-2.5 py-2 text-left font-bold w-64 border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                          naziv <span class="text-[10px] opacity-60" x-text="mobiniSortCol === 'naziv' ? (mobiniSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                        </th>
+                        <th @click="sortMobiniBy('vrednost')" class="px-2.5 py-2 text-left font-bold w-64 border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                          vrednost <span class="text-[10px] opacity-60" x-text="mobiniSortCol === 'vrednost' ? (mobiniSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                        </th>
+                        <th @click="sortMobiniBy('opis')" class="px-2.5 py-2 text-left font-bold border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                          opis <span class="text-[10px] opacity-60" x-text="mobiniSortCol === 'opis' ? (mobiniSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                        </th>
+                        <th class="px-2 py-2 text-center font-bold w-14">Briši</th>
+                      </tr>
+                      <tr class="bg-slate-50 border-t border-slate-200">
+                        <th class="p-1 border-r border-slate-200"></th>
+                        <th class="p-1 border-r border-slate-200"><input type="text" x-model="inlineColNaziv" data-dirty-ignore="1" placeholder="🔍 naziv..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                        <th class="p-1 border-r border-slate-200"><input type="text" x-model="inlineColVrednost" data-dirty-ignore="1" placeholder="🔍 vrednost..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                        <th class="p-1 border-r border-slate-200"><input type="text" x-model="inlineColOpis" data-dirty-ignore="1" placeholder="🔍 opis..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                        <th class="p-1 text-center"><button type="button" x-show="inlineSearch || inlineColNaziv || inlineColVrednost || inlineColOpis" @click="inlineSearch=''; inlineColNaziv=''; inlineColVrednost=''; inlineColOpis='';" class="text-[10px] text-rose-600 font-bold cursor-pointer">✕</button></th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                      <template x-if="mobiniRows.length === 0">
+                        <tr data-empty-row="1">
+                          <td colspan="5" class="px-4 py-6 text-center text-slate-400">Prodajno mesto še nima MOBINI parametrov. Kliknite »+ Dodaj« ali prilepite JSON zgoraj.</td>
+                        </tr>
+                      </template>
+                      <template x-for="(row, idx) in mobiniRows" :key="'pm-mob-' + idx">
+                        <tr x-show="matchesInlineMobini(row)"
+                            @click="selectMobiniRow(idx)"
+                            :class="selectedMobiniIdx === idx ? 'bg-blue-50/90' : 'hover:bg-slate-50'">
+                          <td class="px-1.5 py-1 text-center font-mono text-[10px] text-slate-700 border-r border-slate-200 select-none"
+                              x-text="selectedMobiniIdx === idx ? '▶' : (idx + 1)"></td>
+                          <td class="p-0.5 border-r border-slate-200">
+                            <input type="text"
+                                   :id="'pmmob-naziv-' + idx"
+                                   x-model="row.naziv"
+                                   @focus="selectMobiniRow(idx)"
+                                   @input="syncTableToJson()"
+                                   maxlength="80"
+                                   placeholder="NAZIV_KLJUCA"
+                                   class="w-full px-2 py-1 text-xs font-mono font-semibold text-slate-900 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                          </td>
+                          <td class="p-0.5 border-r border-slate-200">
+                            <input type="text"
+                                   :id="'pmmob-vrednost-' + idx"
+                                   x-model="row.vrednost"
+                                   @focus="selectMobiniRow(idx)"
+                                   @input="syncTableToJson()"
+                                   maxlength="4000"
+                                   placeholder="Vrednost..."
+                                   class="w-full px-2 py-1 text-xs font-mono text-slate-900 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                          </td>
+                          <td class="p-0.5 border-r border-slate-200">
+                            <input type="text"
+                                   :id="'pmmob-opis-' + idx"
+                                   x-model="row.opis"
+                                   @focus="selectMobiniRow(idx)"
+                                   @input="syncTableToJson()"
+                                   maxlength="2000"
+                                   placeholder="Opis parametra..."
+                                   class="w-full px-2 py-1 text-xs text-slate-700 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                          </td>
+                          <td class="p-0.5 text-center">
+                            <button type="button" @click.stop="removeMobiniRow(idx)"
+                                    title="Izbriši parameter iz MOBINI"
+                                    class="px-2 py-0.5 rounded hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer">
+                              ✕
+                            </button>
+                          </td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <script>
+            document.addEventListener('DOMContentLoaded', function () {
+              if (window.RosMultiTabGuard && typeof window.RosMultiTabGuard.watchDocument === 'function') {
+                window.RosMultiTabGuard.watchDocument(
+                  'mobile_setup:<%= curSetup.MOBILE_SETUP_ID %>',
+                  'Prodajno mesto #<%= curSetup.MOBILE_SETUP_ID %> (<%= escJs(curSetup.NAZIV || '') %>)'
+                );
+              }
+              try {
+                var sp = new URLSearchParams(window.location.search);
+                if (sp.has('setupId') || sp.has('tab') || sp.has('isNew')) {
+                  var card = document.getElementById('pmDetailCard');
+                  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              } catch (_) {}
+            });
+          </script>
+        <% } %>
+      </div>
+    <% } %>
+  <% } %>
+
+  <!-- ===================================================================== -->
+  <!-- MODALNO OKNO "Mobile Ini" (DELPHI TfrmMobIni.ShowModal — BREZ BLINKA) -->
+  <!-- ===================================================================== -->
+  <div x-cloak
+       x-show="mobModalOpen"
+       @keydown.escape.window="if (mobModalOpen) mobModalOpen = false"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[1px] p-3 sm:p-5">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden"
+         @click.away="mobModalOpen = false">
+      <!-- Naslovna vrstica okna Mobile Ini -->
+      <div class="px-4 py-2.5 bg-indigo-950 text-white flex items-center justify-between gap-3 shrink-0">
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Mobile Ini — Urejevalnik MOBINI JSON (CLOB)</div>
+          <div class="text-sm font-extrabold truncate">
+            <span x-text="mobModalTitle"></span>
+            <span class="text-xs font-normal text-indigo-200 ml-2" x-text="mobModalSubtitle"></span>
+          </div>
+        </div>
+        <button type="button" @click="mobModalOpen = false" class="text-indigo-200 hover:text-white text-lg leading-none px-1.5 cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3 flex-1 min-h-0">
+        <template x-if="mobModalLoading">
+          <div class="py-12 text-center text-xs text-slate-500 font-semibold">Nalagam MOBINI JSON iz baze...</div>
+        </template>
+
+        <div x-show="!mobModalLoading" class="space-y-3">
+          <!-- 1. Zgoraj: lepo formatiran JSON zapis -->
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                JSON zapis v polju <code class="bg-indigo-50 text-indigo-900 px-1.5 py-0.5 rounded">MOBINI</code> (CLOB — sprotno osveževanje iz spodnjega grida)
+              </label>
+              <div class="flex items-center gap-3 text-xs">
+                <span class="text-slate-500">Št. parametrov: <strong class="text-slate-900 font-mono" x-text="mobModalRows.length"></strong></span>
+                <button type="button" @click="formatModalRawJson()" class="font-semibold text-blue-700 hover:underline cursor-pointer">
+                  ✨ Formatiraj JSON
+                </button>
+              </div>
+            </div>
+            <textarea x-model="mobModalRawJson"
+                      @input="onModalRawJsonInput()"
+                      data-dirty-ignore="1"
+                      rows="8"
+                      spellcheck="false"
+                      class="w-full border border-slate-300 rounded-lg p-2.5 text-xs leading-relaxed font-mono bg-white text-slate-900 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+            <p x-show="mobModalError" x-text="mobModalError" class="text-xs text-rose-600 font-semibold"></p>
+          </div>
+
+          <!-- 2. V sredini: hitri iskalnik (incSearch) + DBNavigator -->
+          <div class="bg-slate-100 border border-slate-300 rounded-lg p-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5 flex-1 min-w-[260px]">
+              <input type="text"
+                     x-ref="mobModalSearchInp"
+                     x-model="mobModalSearch"
+                     data-dirty-ignore="1"
+                     placeholder="🔍 Hitro iskanje po nazivu, vrednosti ali opisu (npr. SIXTAP, TISKANJE, PINLOGIN)..."
+                     class="w-full max-w-md border border-blue-400 rounded px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <div class="inline-flex items-center rounded border border-slate-300 bg-white overflow-hidden text-xs">
+                <button type="button" @click="navModalMobini('first')" title="Prvi zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">⏮</button>
+                <button type="button" @click="navModalMobini('prev')" title="Prejšnji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">◀</button>
+                <button type="button" @click="navModalMobini('next')" title="Naslednji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">▶</button>
+                <button type="button" @click="navModalMobini('last')" title="Zadnji zapis" class="px-2 py-1 hover:bg-slate-100 border-r border-slate-200 cursor-pointer font-bold">⏭</button>
+                <button type="button" @click="addModalMobiniRow()" title="Dodaj nov MOBINI parameter (+)" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 border-r border-slate-200 cursor-pointer font-extrabold">+ Dodaj</button>
+                <button type="button" @click="removeModalMobiniRow()" title="Izbriši izbrano vrstico (−)" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-800 border-r border-slate-200 cursor-pointer font-bold">− Briši</button>
+                <button type="button" @click="sortModalMobiniBy('naziv')" title="Razvrsti ključe po abecedi" class="px-2.5 py-1 hover:bg-slate-100 text-slate-700 cursor-pointer font-semibold">⇅ A–Ž</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Spodaj: polno-širinski urejevalni grid (naziv | vrednost | opis) -->
+          <div class="border border-slate-300 rounded-lg overflow-hidden bg-white">
+            <div class="max-h-[340px] overflow-y-auto overflow-x-auto">
+              <table id="modalMobiniEditGrid" class="min-w-full text-xs border-collapse divide-y divide-slate-200" data-grid-filter="true" data-alpine-filter="1" data-no-sort="1">
+                <thead class="bg-slate-100 text-slate-800 sticky top-0 z-10 border-b border-slate-300">
+                  <tr>
+                    <th class="px-2 py-2 text-center font-bold w-8 border-r border-slate-200"></th>
+                    <th @click="sortModalMobiniBy('naziv')" class="px-2.5 py-2 text-left font-bold w-64 border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                      naziv <span class="text-[10px] opacity-60" x-text="mobModalSortCol === 'naziv' ? (mobModalSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                    </th>
+                    <th @click="sortModalMobiniBy('vrednost')" class="px-2.5 py-2 text-left font-bold w-64 border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                      vrednost <span class="text-[10px] opacity-60" x-text="mobModalSortCol === 'vrednost' ? (mobModalSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                    </th>
+                    <th @click="sortModalMobiniBy('opis')" class="px-2.5 py-2 text-left font-bold border-r border-slate-200 cursor-pointer hover:bg-slate-200 select-none">
+                      opis <span class="text-[10px] opacity-60" x-text="mobModalSortCol === 'opis' ? (mobModalSortDir === 'asc' ? '▲' : '▼') : '⇅'"></span>
+                    </th>
+                    <th class="px-2 py-2 text-center font-bold w-14">Briši</th>
+                  </tr>
+                  <tr class="bg-slate-50 border-t border-slate-200">
+                    <th class="p-1 border-r border-slate-200"></th>
+                    <th class="p-1 border-r border-slate-200"><input type="text" x-model="mobModalColNaziv" data-dirty-ignore="1" placeholder="🔍 naziv..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                    <th class="p-1 border-r border-slate-200"><input type="text" x-model="mobModalColVrednost" data-dirty-ignore="1" placeholder="🔍 vrednost..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                    <th class="p-1 border-r border-slate-200"><input type="text" x-model="mobModalColOpis" data-dirty-ignore="1" placeholder="🔍 opis..." class="w-full border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-normal bg-white" /></th>
+                    <th class="p-1 text-center"><button type="button" x-show="mobModalSearch || mobModalColNaziv || mobModalColVrednost || mobModalColOpis" @click="mobModalSearch=''; mobModalColNaziv=''; mobModalColVrednost=''; mobModalColOpis='';" class="text-[10px] text-rose-600 font-bold cursor-pointer">✕</button></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                  <template x-if="mobModalRows.length === 0">
+                    <tr>
+                      <td colspan="5" class="px-4 py-6 text-center text-slate-400">Ni vnesenih MOBINI parametrov. Kliknite »+ Dodaj« ali prilepite JSON zgoraj.</td>
+                    </tr>
+                  </template>
+                  <template x-for="(mRow, mIdx) in mobModalRows" :key="'modal-mob-' + mIdx">
+                    <tr x-show="matchesModalMobini(mRow)"
+                        @click="mobModalSelIdx = mIdx"
+                        :class="mobModalSelIdx === mIdx ? 'bg-blue-50/90' : 'hover:bg-slate-50'">
+                      <td class="px-1.5 py-1 text-center font-mono text-[10px] text-slate-700 border-r border-slate-200 select-none"
+                          x-text="mobModalSelIdx === mIdx ? '▶' : (mIdx + 1)"></td>
+                      <td class="p-0.5 border-r border-slate-200">
+                        <input type="text"
+                               :id="'modmob-naziv-' + mIdx"
+                               x-model="mRow.naziv"
+                               data-dirty-ignore="1"
+                               @focus="mobModalSelIdx = mIdx"
+                               @input="syncModalTableToJson()"
+                               maxlength="80"
+                               placeholder="NAZIV_KLJUCA"
+                               class="w-full px-2 py-1 text-xs font-mono font-semibold text-slate-900 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                      </td>
+                      <td class="p-0.5 border-r border-slate-200">
+                        <input type="text"
+                               x-model="mRow.vrednost"
+                               data-dirty-ignore="1"
+                               @focus="mobModalSelIdx = mIdx"
+                               @input="syncModalTableToJson()"
+                               maxlength="4000"
+                               placeholder="Vrednost..."
+                               class="w-full px-2 py-1 text-xs font-mono text-slate-900 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                      </td>
+                      <td class="p-0.5 border-r border-slate-200">
+                        <input type="text"
+                               x-model="mRow.opis"
+                               data-dirty-ignore="1"
+                               @focus="mobModalSelIdx = mIdx"
+                               @input="syncModalTableToJson()"
+                               maxlength="2000"
+                               placeholder="Opis parametra..."
+                               class="w-full px-2 py-1 text-xs text-slate-700 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 rounded" />
+                      </td>
+                      <td class="p-0.5 text-center">
+                        <button type="button" @click.stop="removeModalMobiniRow(mIdx)"
+                                class="px-2 py-0.5 rounded hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer">✕</button>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Spodnja vrstica (kot v Delphi FormMobIni: Dalje / Preklic desno spodaj) -->
+      <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+        <button type="button"
+                @click="saveModalMobini()"
+                :disabled="Boolean(mobModalError) || mobModalSaving || mobModalLoading"
+                class="px-5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer">
+          <span x-text="mobModalSaving ? 'Shranjujem...' : '✓ Dalje (Shrani v MOBINI)'"></span>
+        </button>
+        <button type="button"
+                @click="mobModalOpen = false"
+                class="px-4 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-rose-700 text-xs font-bold cursor-pointer">
+          ✕ Preklic
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

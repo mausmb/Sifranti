@@ -6,18 +6,27 @@ const {
   NABAVA_SIFRANTI_DEFINITIONS,
   FAKTURE_SHARED_SIFRANTI_DEFINITIONS,
   CRM_SIFRANTI_DEFINITIONS,
+  MOBILE_SIFRANTI_DEFINITIONS,
+  LOJALNOST_SIFRANTI_DEFINITIONS,
+  LIKVIDACIJA_SIFRANTI_DEFINITIONS,
+  DN_SIFRANTI_DEFINITIONS,
+  BONI_SIFRANTI_DEFINITIONS,
   findInListBySlugOrAlias
 } = require('@ros/skupni');
 
 const SIFRANTI_CATEGORIES = [
-  { id: 'splosni', title: 'Splošni šifranti (@ros/skupni)', icon: '🌐', description: 'Skupni matični podatki vseh ROS aplikacij (PARTNER, STR_MESTO, OSEBJE, POŠTE, TARIFE, ...)' },
+  { id: 'splosni', title: 'Splošni šifranti (@ros/skupni)', icon: '🌐', description: 'Skupni matični podatki vseh ROS aplikacij (PARTNER, STR_MESTO, OSEBJE, POŠTE, TARIFE, KONTI, ...)' },
   { id: 'artikli', title: 'Artikli in NIVO (GASTRO)', icon: '📦', description: 'NIVO1, NIVO2, NIVO3, NIVO4 (pregled + kompleksni vnos), NIVO4A, NIVO4BAR (Nivo5), VEZANIVO4, PAKIRANJE' },
   { id: 'nabava', title: 'Naročila in nabava (GASTRO)', icon: '🛒', description: 'Klavzule (GASTRO), vrste naročil, kvaliteta, prazniki, embalaža, paritete, plačila, skladišča, dostavna mesta' },
   { id: 'fakture', title: 'Fakturiranje (DBFAKT)', icon: '🧾', description: 'Skupine faktur, INIFAKT, popusti, provizije, vrste prometa, vzorci, tuji nazivi, cenik' },
-  { id: 'crm', title: 'CRM / Program zvestobe (DBRECEPC)', icon: '⭐', description: 'Nivo članstva, vrste opomb, ponudbe (Zanima me), PZ popusti, vrednost točk in storitev' }
+  { id: 'crm', title: 'CRM / Program zvestobe (DBRECEPC)', icon: '⭐', description: 'Nivo članstva, vrste opomb, ponudbe (Zanima me), PZ popusti, vrednost točk in storitev' },
+  { id: 'mobile', title: 'Mobile & POS Tiskalniki (GASTRO)', icon: '📱', description: 'Mobilne naprave, prodajna mesta plačila, tiskalniki naročil, POS tiskalniki in vrste tiskalnikov' },
+  { id: 'lojalnost', title: 'Lojalnost na blagajni (GASTRO)', icon: '🏅', description: 'Bonitetni razredi, tipi lojalnosti in dodelitev natakarjev lojalnostni shemi' },
+  { id: 'likvidacija', title: 'Likvidacija prejetih faktur (GASTRO)', icon: '📥', description: 'Tipi prejetih faktur, standardna besedila, vrste prometa likvidacije (skupina 10) in vzorci' },
+  { id: 'dn', title: 'Delovni nalogi (GASTRO)', icon: '🛠️', description: 'Delovna mesta, vrste delovnih nalogov s predponami in statusi delovnih nalogov' },
+  { id: 'boni', title: 'Darilni in vrednostni boni (DBRECEPC)', icon: '🎁', description: 'Šifrant in pregled izdanih darilnih/vrednostnih bonov ter oslabitve' }
 ];
 
-// Vse definicije prihajajo iz 1 same izvorne kode v @ros/skupni (brez podvajanja in brez DBFAKT klavzul/tujeklavzul, ki so lastne Fakturam)
 const ALL_SIFRANTI_DEFINITIONS = [
   ...SHARED_SIFRANTI_DEFINITIONS.map((def) => ({
     ...def,
@@ -26,7 +35,12 @@ const ALL_SIFRANTI_DEFINITIONS = [
   ...ARTIKLI_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'artikli' })),
   ...NABAVA_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'nabava' })),
   ...FAKTURE_SHARED_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'fakture' })),
-  ...CRM_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'crm' }))
+  ...CRM_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'crm' })),
+  ...MOBILE_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'mobile' })),
+  ...LOJALNOST_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'lojalnost' })),
+  ...LIKVIDACIJA_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'likvidacija' })),
+  ...DN_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'dn' })),
+  ...BONI_SIFRANTI_DEFINITIONS.map((def) => ({ ...def, category: 'boni' }))
 ];
 
 function getSifrantBySlug(slug) {

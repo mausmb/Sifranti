@@ -1,0 +1,176 @@
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    strmId: '<%= filters.strmId || '' %>',
+    openF2Strm() {
+      window.rosOpenF2Lookup({
+        type: 'strm',
+        title: 'Iskanje stroškovnega mesta (STRM)',
+        returnFocusEl: this.$refs.fltStrm,
+        onSelect: (item) => {
+          this.strmId = item.ID ?? item.id ?? '';
+        }
+      });
+    }
+  }"
+>
+  <!-- Orodna vrstica levo zgoraj -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/delovni-nalogi/nov"
+         class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">
+        + Nov delovni nalog
+      </a>
+      <a href="/sifranti/delovna-mesta"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Delovna mesta
+      </a>
+      <a href="/sifranti/dn-vrste"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Vrste DN
+      </a>
+      <a href="/sifranti/dn-statusi"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Statusi DN
+      </a>
+      <a href="/moduli/delovni-nalogi/export.csv?datOd=<%= encodeURIComponent(filters.datOd || '') %>&datumOd=<%= encodeURIComponent(filters.datumOd || '') %>&datumDo=<%= encodeURIComponent(filters.datumDo || '') %>&status=<%= encodeURIComponent(filters.status || '') %>&vrstaDn=<%= encodeURIComponent(filters.vrstaDn || '') %>&strmId=<%= encodeURIComponent(filters.strmId || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Izvoz CSV
+      </a>
+    </div>
+
+    <div class="text-xs text-slate-500 font-medium">
+      Prikazanih: <span class="font-bold text-slate-800"><%= rows.length %></span> (razvrščeno: DN_AI DESC)
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Filter vrstica -->
+  <form method="GET" action="/moduli/delovni-nalogi"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+    <div class="md:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1" title="Aktivni na izbrani dan (:DatOd med DATUM-1 in DATUM_DO+1)">Aktivni na dan</label>
+      <input type="date" name="datOd" value="<%= filters.datOd %>"
+             class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+    </div>
+    <div class="md:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Obdobje od</label>
+      <input type="date" name="datumOd" value="<%= filters.datumOd %>"
+             class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+    </div>
+    <div class="md:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Obdobje do</label>
+      <input type="date" name="datumDo" value="<%= filters.datumDo %>"
+             class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+    </div>
+    <div class="md:col-span-1">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
+      <select name="status" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+        <option value="">Vsi</option>
+        <% lookups.statusi.forEach(function(s) { %>
+          <option value="<%= s.STATUS %>" <%= String(filters.status) === String(s.STATUS) ? 'selected' : '' %>><%= s.NAZIV %></option>
+        <% }); %>
+      </select>
+    </div>
+    <div class="md:col-span-1">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta DN</label>
+      <select name="vrstaDn" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+        <option value="">Vse</option>
+        <% lookups.vrste.forEach(function(v) { %>
+          <option value="<%= v.VRSTA_DN %>" <%= String(filters.vrstaDn) === String(v.VRSTA_DN) ? 'selected' : '' %>><%= v.NAZIV %></option>
+        <% }); %>
+      </select>
+    </div>
+    <div class="md:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">STRM (F2)</label>
+      <div class="flex gap-1">
+        <input type="text" name="strmId" x-model="strmId" x-ref="fltStrm" placeholder="Vsa"
+               @keydown.f2.prevent="openF2Strm()"
+               class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+        <button type="button" @click="openF2Strm()"
+                class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+      </div>
+    </div>
+    <div class="md:col-span-2 flex items-end gap-1">
+      <div class="flex-1">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskanje</label>
+        <input type="text" name="q" value="<%= filters.q %>" placeholder="DN, naziv, partner..."
+               class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+      </div>
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        Osveži
+      </button>
+      <a href="/moduli/delovni-nalogi?datOd=" class="px-2 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs text-slate-700" title="Prikaži vse">
+        Vsi
+      </a>
+    </div>
+  </form>
+
+  <!-- Tabela delovnih nalogov -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold w-28">Akcije</th>
+            <th class="px-3 py-2 text-right font-semibold">AI</th>
+            <th class="px-3 py-2 text-left font-semibold">DN oznaka</th>
+            <th class="px-3 py-2 text-left font-semibold">Naziv</th>
+            <th class="px-3 py-2 text-left font-semibold">Vrsta DN</th>
+            <th class="px-3 py-2 text-left font-semibold">Status</th>
+            <th class="px-3 py-2 text-left font-semibold">Datum od</th>
+            <th class="px-3 py-2 text-left font-semibold">Datum do</th>
+            <th class="px-3 py-2 text-right font-semibold">STRM</th>
+            <th class="px-3 py-2 text-left font-semibold">Naziv STRM</th>
+            <th class="px-3 py-2 text-left font-semibold">Partner</th>
+            <th class="px-3 py-2 text-left font-semibold">Naročilo</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (!rows.length) { %>
+            <tr>
+              <td colspan="12" class="px-4 py-8 text-center text-slate-400">Ni najdenih delovnih nalogov za izbrane filtre.</td>
+            </tr>
+          <% } %>
+          <% rows.forEach(function(r) { %>
+            <tr class="hover:bg-blue-50/60 transition-colors">
+              <td class="px-3 py-1.5 whitespace-nowrap flex items-center gap-1">
+                <a href="/moduli/delovni-nalogi/<%= r.DN_AI %>"
+                   class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">
+                  Odpri
+                </a>
+                <a href="/moduli/delovni-nalogi/<%= r.DN_AI %>/print" target="_blank"
+                   class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[11px] font-semibold">
+                  Tisk
+                </a>
+              </td>
+              <td class="px-3 py-1.5 text-right font-mono text-slate-500"><%= r.DN_AI %></td>
+              <td class="px-3 py-1.5 font-mono font-bold text-slate-900">
+                <a href="/moduli/delovni-nalogi/<%= r.DN_AI %>" class="hover:underline"><%= r.DN_ID || r.DN_AI %></a>
+              </td>
+              <td class="px-3 py-1.5 font-semibold text-slate-900"><%= r.NAZIV || '' %></td>
+              <td class="px-3 py-1.5 text-slate-700"><%= r.VRSTA_DN_NAZIV || r.VRSTA_DN || '' %></td>
+              <td class="px-3 py-1.5">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold <%= Number(r.STATUS) > 1 ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-800' %>">
+                  <%= r.STATUS_NAZIV || r.STATUS || '' %>
+                </span>
+              </td>
+              <td class="px-3 py-1.5 whitespace-nowrap font-mono"><%= r.DATUM_SLO %></td>
+              <td class="px-3 py-1.5 whitespace-nowrap font-mono"><%= r.DATUM_DO_SLO %></td>
+              <td class="px-3 py-1.5 text-right font-mono"><%= r.STRM_ID ?? '' %></td>
+              <td class="px-3 py-1.5"><%= r.STRM_NAZIV || '' %></td>
+              <td class="px-3 py-1.5 text-slate-700"><%= r.PARTNER_NAZIV ? '[' + r.PARTNER_ID + '] ' + r.PARTNER_NAZIV : (r.PARTNER_ID || '') %></td>
+              <td class="px-3 py-1.5 font-mono text-slate-600"><%= r.NAROCILO_ID || '' %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,660 @@
+<% if (!isNew) { %>
+<script>
+  window.addEventListener('DOMContentLoaded', function () {
+    if (window.RosMultiTabGuard) {
+      window.RosMultiTabGuard.watchDocument(
+        'delovni-nalog:<%= glava.DN_AI %>',
+        'Delovni nalog <%= glava.DN_ID || glava.DN_AI %>'
+      );
+    }
+  });
+</script>
+<% } %>
+
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    vrstaDn: '<%= glava.VRSTA_DN ?? 1 %>',
+    status: '<%= glava.STATUS ?? 1 %>',
+    strmId: '<%= glava.STRM_ID ?? '' %>',
+    strmNaziv: '<%= String(glava.STRM_NAZIV || '').replace(/'/g, '\\\'') %>',
+    dmId: '<%= glava.DELOVNO_MESTO ?? '' %>',
+    dmNaziv: '<%= String(glava.DM_NAZIV || '').replace(/'/g, '\\\'') %>',
+    partnerId: '<%= glava.PARTNER_ID ?? '' %>',
+    partnerNaziv: '<%= String(glava.PARTNER_NAZIV || '').replace(/'/g, '\\\'') %>',
+    osebaId: '<%= glava.OSEBA_ID ?? '' %>',
+    osebaNaziv: '<%= String(glava.OSEBA_NAZIV || '').replace(/'/g, '\\\'') %>',
+
+    copyModalOpen: false,
+    vrModalOpen: false,
+    vrForm: {
+      DNVR_AI: '',
+      BDP: 'B',
+      VRSTA_PROMETA_ID: '',
+      KONTO_ID: '',
+      VRSTA_STORITVE: '',
+      SIFRA_ID: '',
+      NAZIV: '',
+      ENOTA_MERE_ID: 1,
+      EM_NAZIV: '',
+      KOLICINA: 1,
+      NETOCENA: 0,
+      POPUST_PROC: 0,
+      POPUST: '0.0000',
+      NETOZNESEK: '0.0000',
+      DAVEK_PROC: 22,
+      DAVEK: '0.0000',
+      BRUTOZNESEK: '0.00',
+      OPOMBA: ''
+    },
+
+    async fetchNivo4Info(nId) {
+      if (!nId) return;
+      try {
+        const r = await fetch('/moduli/delovni-nalogi/api/nivo4-info/' + encodeURIComponent(nId));
+        const d = await r.json();
+        if (d.ok && d.item) {
+          this.vrForm.NAZIV = d.item.NAZIV || this.vrForm.NAZIV;
+          this.vrForm.ENOTA_MERE_ID = d.item.ENOTA_MERE_ID || 1;
+          this.vrForm.EM_NAZIV = d.item.EM_NAZIV || '';
+          this.vrForm.DAVEK_PROC = Number(d.item.DAVEK_PROC ?? 0);
+          if (!String(this.vrForm.KONTO_ID || '').trim() && d.item.KONTO_ID) {
+            this.vrForm.KONTO_ID = d.item.KONTO_ID;
+          }
+          this.recalcVr();
+        }
+      } catch (_) {}
+    },
+
+    recalcVr() {
+      const toN = (v) => {
+        const n = Number(String(v ?? 0).replace(',', '.'));
+        return Number.isFinite(n) ? n : 0;
+      };
+      const kol = toN(this.vrForm.KOLICINA);
+      const cena = toN(this.vrForm.NETOCENA);
+      const popP = toN(this.vrForm.POPUST_PROC);
+      const davP = toN(this.vrForm.DAVEK_PROC);
+
+      const surovi = kol * cena;
+      const pop = popP !== 0
+        ? Math.round((surovi * popP / 100 + Number.EPSILON) * 10000) / 10000
+        : Math.round((toN(this.vrForm.POPUST) + Number.EPSILON) * 10000) / 10000;
+      const podNic = surovi < 0;
+      let osnova = Math.abs(surovi) - Math.abs(pop);
+      if (podNic && osnova > 0) osnova = -osnova;
+
+      const neto = Math.round((surovi - pop + Number.EPSILON) * 10000) / 10000;
+      const dav = davP !== 0
+        ? Math.round((osnova * davP / 100 + Number.EPSILON) * 10000) / 10000
+        : Math.round((toN(this.vrForm.DAVEK) + Number.EPSILON) * 10000) / 10000;
+      const bruto = Math.round((neto + dav + Number.EPSILON) * 100) / 100;
+
+      this.vrForm.POPUST = pop.toFixed(4);
+      this.vrForm.NETOZNESEK = neto.toFixed(4);
+      this.vrForm.DAVEK = dav.toFixed(4);
+      this.vrForm.BRUTOZNESEK = bruto.toFixed(2);
+    },
+
+    openNewVr() {
+      this.vrForm = {
+        DNVR_AI: '',
+        BDP: 'B',
+        VRSTA_PROMETA_ID: '',
+        KONTO_ID: '',
+        VRSTA_STORITVE: '',
+        SIFRA_ID: '',
+        NAZIV: '',
+        ENOTA_MERE_ID: 1,
+        EM_NAZIV: '',
+        KOLICINA: 1,
+        NETOCENA: 0,
+        POPUST_PROC: 0,
+        POPUST: '0.0000',
+        NETOZNESEK: '0.0000',
+        DAVEK_PROC: 22,
+        DAVEK: '0.0000',
+        BRUTOZNESEK: '0.00',
+        OPOMBA: ''
+      };
+      this.vrModalOpen = true;
+    },
+
+    openEditVr(row) {
+      this.vrForm = {
+        DNVR_AI: row.DNVR_AI,
+        BDP: row.BDP || 'B',
+        VRSTA_PROMETA_ID: row.VRSTA_PROMETA_ID ?? '',
+        KONTO_ID: row.KONTO_ID || '',
+        VRSTA_STORITVE: row.VRSTA_STORITVE ?? '',
+        SIFRA_ID: row.SIFRA_ID ?? '',
+        NAZIV: row.NAZIV || '',
+        ENOTA_MERE_ID: row.ENOTA_MERE_ID ?? 1,
+        EM_NAZIV: row.EM_NAZIV || '',
+        KOLICINA: Number(row.KOLICINA || 0),
+        NETOCENA: Number(row.NETOCENA || 0).toFixed(4),
+        POPUST_PROC: Number(row.POPUST_PROC || 0).toFixed(2),
+        POPUST: Number(row.POPUST || 0).toFixed(4),
+        NETOZNESEK: Number(row.NETOZNESEK || 0).toFixed(4),
+        DAVEK_PROC: Number(row.DAVEK_PROC || 0).toFixed(2),
+        DAVEK: Number(row.DAVEK || 0).toFixed(4),
+        BRUTOZNESEK: Number(row.BRUTOZNESEK || 0).toFixed(2),
+        OPOMBA: row.OPOMBA || ''
+      };
+      this.vrModalOpen = true;
+    },
+
+    openF2(type, title, target, refName) {
+      window.rosOpenF2Lookup({
+        type,
+        title,
+        returnFocusEl: refName && this.$refs[refName] ? this.$refs[refName] : null,
+        onSelect: (item) => {
+          const id = item.ID ?? item.id ?? '';
+          const naziv = item.NAZIV ?? item.naziv ?? '';
+          if (target === 'vrstaDn') {
+            this.vrstaDn = String(id);
+          } else if (target === 'statusDn') {
+            this.status = String(id);
+          } else if (target === 'strm') {
+            this.strmId = id;
+            this.strmNaziv = naziv;
+          } else if (target === 'dm') {
+            this.dmId = id;
+            this.dmNaziv = naziv;
+            if (item.EXTRA && Number(item.EXTRA) > 0) {
+              this.strmId = item.EXTRA;
+            }
+          } else if (target === 'partner') {
+            this.partnerId = id;
+            this.partnerNaziv = naziv;
+          } else if (target === 'osebje') {
+            this.osebaId = id;
+            this.osebaNaziv = naziv;
+          } else if (target === 'vrNivo4') {
+            this.vrForm.SIFRA_ID = id;
+            this.fetchNivo4Info(id);
+          } else if (target === 'vrKonto') {
+            this.vrForm.KONTO_ID = id;
+          } else if (target === 'vrEm') {
+            this.vrForm.ENOTA_MERE_ID = id;
+            this.vrForm.EM_NAZIV = naziv;
+          }
+        }
+      });
+    }
+  }"
+>
+  <!-- Orodna vrstica -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/delovni-nalogi"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ← Vsi delovni nalogi
+      </a>
+      <button type="submit" form="dnGlForm"
+              class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+        ✓ Shrani glavo
+      </button>
+      <% if (!isNew) { %>
+        <% if (!rules.dnGlOnly) { %>
+          <button type="button" @click="openNewVr()"
+                  class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+            + Dodaj vrstico
+          </button>
+        <% } %>
+        <button type="button" @click="copyModalOpen = true"
+                class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+          📋 Kopiraj DN
+        </button>
+        <a href="/moduli/delovni-nalogi/<%= glava.DN_AI %>/print" target="_blank"
+           class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+          🖨 Natisni DN
+        </a>
+        <form method="POST" action="/moduli/delovni-nalogi/<%= glava.DN_AI %>/delete" class="inline"
+              data-confirm="Ali res želite izbrisati delovni nalog [<%= glava.DN_ID || glava.DN_AI %>] skupaj z vsemi vrsticami?"
+              data-confirm-title="Brisanje delovnega naloga"
+              data-confirm-danger="1"
+              data-confirm-ok="Izbriši DN">
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 text-xs font-semibold cursor-pointer">
+            🗑 Briši DN
+          </button>
+        </form>
+      <% } %>
+    </div>
+
+    <% if (!isNew && !rules.dnGlOnly) { %>
+      <div class="flex flex-wrap items-center gap-3 text-xs">
+        <span>Skupaj Dobro (D): <strong class="font-mono text-emerald-700"><%= summary.skupajD.toFixed(2) %> €</strong></span>
+        <span>Skupaj Breme (B): <strong class="font-mono text-rose-700"><%= summary.skupajB.toFixed(2) %> €</strong></span>
+        <span>Razlika D − B: <strong class="font-mono <%= summary.razlikaDB >= 0 ? 'text-blue-700' : 'text-rose-700' %>"><%= summary.razlikaDB.toFixed(2) %> €</strong></span>
+      </div>
+    <% } %>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Glava delovnega naloga (DN_GL — DialogDnGl) -->
+  <form id="dnGlForm" method="POST" action="/moduli/delovni-nalogi/glava/save"
+        data-dirty-guard="true"
+        data-dirty-message="Na glavi delovnega naloga imate neshranjene spremembe. Ali jih želite shraniti ali zavreči?"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+    <input type="hidden" name="_origDnAi" value="<%= isNew ? '' : glava.DN_AI %>" />
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <div class="md:col-span-1">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">DN AI</label>
+        <input type="text" value="<%= isNew ? '(nov)' : glava.DN_AI %>" readonly
+               class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-600" />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">DN_ID oznaka (način <%= rules.vrstaStevilcenjaDn %>)</label>
+        <input type="text" name="DN_ID" value="<%= glava.DN_ID || '' %>" maxlength="20"
+               placeholder="Samodejno po vrsti DN"
+               <%= [1, 2].includes(Number(rules.vrstaStevilcenjaDn)) ? 'readonly' : '' %>
+               class="w-full border <%= [1, 2].includes(Number(rules.vrstaStevilcenjaDn)) ? 'border-slate-200 bg-slate-100' : 'border-slate-300 bg-white' %> rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900" />
+      </div>
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv delovnega naloga * (max 80)</label>
+        <input type="text" name="NAZIV" value="<%= glava.NAZIV || '' %>" maxlength="80" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta DN * (F2)</label>
+        <div class="flex gap-1">
+          <select name="VRSTA_DN" x-model="vrstaDn" x-ref="vrstaDnSel"
+                  @keydown.f2.prevent="openF2('dn-vrsta', 'Iskanje vrste delovnega naloga', 'vrstaDn', 'vrstaDnSel')"
+                  class="flex-1 border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+            <% lookups.vrste.forEach(function(v) { %>
+              <option value="<%= v.VRSTA_DN %>">[<%= v.VRSTA_DN %>] <%= v.NAZIV %><%= v.PREDPONA ? ' (' + v.PREDPONA + ')' : '' %></option>
+            <% }); %>
+          </select>
+          <button type="button" @click="openF2('dn-vrsta', 'Iskanje vrste delovnega naloga', 'vrstaDn', 'vrstaDnSel')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+        </div>
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status * (F2)</label>
+        <div class="flex gap-1">
+          <select name="STATUS" x-model="status" x-ref="statusDnSel"
+                  @keydown.f2.prevent="openF2('dn-status', 'Iskanje statusa delovnega naloga', 'statusDn', 'statusDnSel')"
+                  class="flex-1 border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+            <% lookups.statusi.forEach(function(s) { %>
+              <option value="<%= s.STATUS %>">[<%= s.STATUS %>] <%= s.NAZIV %></option>
+            <% }); %>
+          </select>
+          <button type="button" @click="openF2('dn-status', 'Iskanje statusa delovnega naloga', 'statusDn', 'statusDnSel')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum od *</label>
+        <input type="date" name="DATUM" value="<%= glava.DATUM_ISO || '' %>" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum do</label>
+        <input type="date" name="DATUM_DO" value="<%= glava.DATUM_DO_ISO || '' %>"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+      <div class="md:col-span-1">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Leto</label>
+        <input type="number" name="LETO" value="<%= glava.LETO || '' %>"
+               class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Št. naročila (veza)</label>
+        <input type="text" name="NAROCILO_ID" value="<%= glava.NAROCILO_ID || '' %>" maxlength="15"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+      <div class="md:col-span-5">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Stroškovno mesto — STRM * (F2)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="STRM_ID" x-model="strmId" x-ref="strmInput" required
+                 @keydown.f2.prevent="openF2('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'strmInput')"
+                 class="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'strmInput')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="strmNaziv" readonly placeholder="Naziv STRM..."
+                 class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Delovno mesto (F2)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="DELOVNO_MESTO" x-model="dmId" x-ref="dmInput"
+                 @keydown.f2.prevent="openF2('delovno-mesto', 'Iskanje delovnega mesta', 'dm', 'dmInput')"
+                 class="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('delovno-mesto', 'Iskanje delovnega mesta', 'dm', 'dmInput')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="dmNaziv" readonly placeholder="Naziv DM..."
+                 class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Partner / Naročnik (F2)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="PARTNER_ID" x-model="partnerId" x-ref="partnerInput"
+                 @keydown.f2.prevent="openF2('partner', 'Iskanje partnerja', 'partner', 'partnerInput')"
+                 class="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('partner', 'Iskanje partnerja', 'partner', 'partnerInput')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="partnerNaziv" readonly placeholder="Naziv partnerja..."
+                 class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Odgovorna oseba (F2)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="OSEBA_ID" x-model="osebaId" x-ref="osebaInput"
+                 @keydown.f2.prevent="openF2('osebje', 'Iskanje osebja (OSEBJE)', 'osebje', 'osebaInput')"
+                 class="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('osebje', 'Iskanje osebja (OSEBJE)', 'osebje', 'osebaInput')"
+                  class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="osebaNaziv" readonly placeholder="Ime in priimek..."
+                 class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Opomba (max 240)</label>
+      <textarea name="OPOMBA" rows="2" maxlength="240"
+                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"><%= glava.OPOMBA || '' %></textarea>
+    </div>
+  </form>
+
+  <!-- Vrstice delovnega naloga (DN_VR — skrite če je v INI DNGL=1) -->
+  <% if (!isNew && rules.dnGlOnly) { %>
+    <div class="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+      V INI nastavitvah je aktiviran način <strong>DNGL = 1</strong> (prikaz in urejanje samo glave delovnega naloga brez vrstic).
+    </div>
+  <% } %>
+
+  <% if (!isNew && !rules.dnGlOnly) { %>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">Postavke delovnega naloga (DN_VR)</h2>
+          <div class="flex items-center gap-1 ml-2">
+            <a href="/moduli/delovni-nalogi/<%= glava.DN_AI %>"
+               class="px-2 py-0.5 rounded text-[11px] font-semibold border <%= !bdpFilter ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700 border-slate-300' %>">Vse</a>
+            <a href="/moduli/delovni-nalogi/<%= glava.DN_AI %>?bdp=D"
+               class="px-2 py-0.5 rounded text-[11px] font-semibold border <%= bdpFilter === 'D' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-300' %>">Dobro (D)</a>
+            <a href="/moduli/delovni-nalogi/<%= glava.DN_AI %>?bdp=B"
+               class="px-2 py-0.5 rounded text-[11px] font-semibold border <%= bdpFilter === 'B' ? 'bg-rose-700 text-white border-rose-700' : 'bg-white text-slate-700 border-slate-300' %>">Breme (B)</a>
+            <a href="/moduli/delovni-nalogi/<%= glava.DN_AI %>?bdp=P"
+               class="px-2 py-0.5 rounded text-[11px] font-semibold border <%= bdpFilter === 'P' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-700 border-slate-300' %>">Plan (P)</a>
+          </div>
+        </div>
+        <button type="button" @click="openNewVr()"
+                class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer">
+          + Dodaj vrstico
+        </button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-2.5 py-2 text-left font-semibold w-28">Akcije</th>
+              <th class="px-2.5 py-2 text-center font-semibold">BDP</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Šifra</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Naziv</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Konto</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Kol.</th>
+              <th class="px-2.5 py-2 text-left font-semibold">EM</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Neto cena</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Pop. %</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Neto znesek</th>
+              <th class="px-2.5 py-2 text-right font-semibold">DDV %</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Bruto znesek</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Opomba</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!vrstice.length) { %>
+              <tr>
+                <td colspan="13" class="px-4 py-8 text-center text-slate-400">Delovni nalog nima vrstic za izbrani filter.</td>
+              </tr>
+            <% } %>
+            <% vrstice.forEach(function(v) { %>
+              <tr class="hover:bg-blue-50/60 transition-colors">
+                <td class="px-2.5 py-1.5 whitespace-nowrap flex items-center gap-1">
+                  <button type="button"
+                          @click='openEditVr(<%- JSON.stringify(v).replace(/\x27/g, "&#39;") %>)'
+                          class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer">
+                    Uredi
+                  </button>
+                  <form method="POST" action="/moduli/delovni-nalogi/<%= glava.DN_AI %>/vrstica/delete" class="inline"
+                        data-confirm="Ali res želite izbrisati vrstico [<%= v.NAZIV || v.SIFRA_ID %>]?"
+                        data-confirm-title="Brisanje vrstice DN"
+                        data-confirm-danger="1"
+                        data-confirm-ok="Izbriši">
+                    <input type="hidden" name="DNVR_AI" value="<%= v.DNVR_AI %>" />
+                    <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
+                      Briši
+                    </button>
+                  </form>
+                </td>
+                <td class="px-2.5 py-1.5 text-center font-mono font-bold <%= v.BDP === 'D' ? 'text-emerald-700' : (v.BDP === 'P' ? 'text-amber-700' : 'text-rose-700') %>">
+                  <%= v.BDP || 'B' %>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-semibold"><%= v.SIFRA_ID ?? '' %></td>
+                <td class="px-2.5 py-1.5 font-medium text-slate-900"><%= v.NAZIV || '' %></td>
+                <td class="px-2.5 py-1.5 font-mono text-slate-600"><%= v.KONTO_ID || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono"><%= Number(v.KOLICINA || 0).toFixed(3) %></td>
+                <td class="px-2.5 py-1.5 text-slate-700"><%= v.EM_NAZIV || v.ENOTA_MERE_ID || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono"><%= Number(v.NETOCENA || 0).toFixed(4) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= Number(v.POPUST_PROC || 0).toFixed(2) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-semibold text-slate-900"><%= Number(v.NETOZNESEK || 0).toFixed(2) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= Number(v.DAVEK_PROC || 0).toFixed(2) %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-bold text-blue-800"><%= Number(v.BRUTOZNESEK || 0).toFixed(2) %></td>
+                <td class="px-2.5 py-1.5 text-slate-600 max-w-[180px] truncate" title="<%= v.OPOMBA || '' %>"><%= v.OPOMBA || '' %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Modal: Vrstica DN_VR (DialogDnVr) -->
+    <div x-show="vrModalOpen" x-cloak class="fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-3xl overflow-hidden" @click.away="vrModalOpen = false">
+        <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+          <h3 class="text-sm font-bold" x-text="vrForm.DNVR_AI ? 'Urejanje vrstice DN #' + vrForm.DNVR_AI : 'Nova vrstica delovnega naloga'"></h3>
+          <button type="button" @click="vrModalOpen = false" class="text-slate-300 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+        </div>
+        <form method="POST" action="/moduli/delovni-nalogi/<%= glava.DN_AI %>/vrstica/save"
+              data-dirty-guard="true"
+              class="p-4 space-y-3">
+          <input type="hidden" name="DNVR_AI" :value="vrForm.DNVR_AI" />
+
+          <div class="grid grid-cols-2 md:grid-cols-12 gap-3">
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Breme / Dobro / Plan</label>
+              <select name="BDP" x-model="vrForm.BDP" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                <% lookups.bdpOptions.forEach(function(b) { %>
+                  <option value="<%= b.value %>"><%= b.label %></option>
+                <% }); %>
+              </select>
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta prometa (VP)</label>
+              <input type="number" name="VRSTA_PROMETA_ID" x-model="vrForm.VRSTA_PROMETA_ID"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Konto (F2)</label>
+              <div class="flex gap-1">
+                <input type="text" name="KONTO_ID" x-model="vrForm.KONTO_ID" x-ref="vrKontoInput" maxlength="10"
+                       @keydown.f2.prevent="openF2('konto', 'Iskanje konta (KONTI)', 'vrKonto', 'vrKontoInput')"
+                       class="flex-1 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                <button type="button" @click="openF2('konto', 'Iskanje konta (KONTI)', 'vrKonto', 'vrKontoInput')"
+                        class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              </div>
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta storitve</label>
+              <input type="number" name="VRSTA_STORITVE" x-model="vrForm.VRSTA_STORITVE"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div class="md:col-span-4">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Šifra artikla / NIVO4 (F2)</label>
+              <div class="flex gap-1.5">
+                <input type="text" name="SIFRA_ID" x-model="vrForm.SIFRA_ID" x-ref="vrNivo4Input"
+                       @change="fetchNivo4Info(vrForm.SIFRA_ID)"
+                       @keydown.f2.prevent="openF2('nivo4', 'Iskanje artikla / storitve (NIVO4)', 'vrNivo4', 'vrNivo4Input')"
+                       class="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+                <button type="button" @click="openF2('nivo4', 'Iskanje artikla / storitve (NIVO4)', 'vrNivo4', 'vrNivo4Input')"
+                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              </div>
+            </div>
+            <div class="md:col-span-5">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv postavke * (max 80)</label>
+              <input type="text" name="NAZIV" x-model="vrForm.NAZIV" maxlength="80" required
+                     class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Enota mere (F2)</label>
+              <div class="flex gap-1">
+                <input type="text" name="ENOTA_MERE_ID" x-model="vrForm.ENOTA_MERE_ID" x-ref="vrEmInput"
+                       @keydown.f2.prevent="openF2('em', 'Iskanje enote mere (EM)', 'vrEm', 'vrEmInput')"
+                       class="w-14 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                <button type="button" @click="openF2('em', 'Iskanje enote mere (EM)', 'vrEm', 'vrEmInput')"
+                        class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+                <input type="text" x-model="vrForm.EM_NAZIV" readonly
+                       class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs" />
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 md:grid-cols-8 gap-2.5 bg-slate-50 p-3 rounded-lg border border-slate-200">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Količina *</label>
+              <input type="text" name="KOLICINA" x-model="vrForm.KOLICINA" @input="recalcVr()" required
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono text-right bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Neto cena</label>
+              <input type="text" name="NETOCENA" x-model="vrForm.NETOCENA" @input="recalcVr()"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono text-right bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Popust %</label>
+              <input type="text" name="POPUST_PROC" x-model="vrForm.POPUST_PROC" @input="recalcVr()"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono text-right bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Popust</label>
+              <input type="text" name="POPUST" x-model="vrForm.POPUST" @input="recalcVr()"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono text-right bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Neto znesek</label>
+              <input type="text" name="NETOZNESEK" x-model="vrForm.NETOZNESEK" readonly
+                     class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-right" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Davek %</label>
+              <input type="text" name="DAVEK_PROC" x-model="vrForm.DAVEK_PROC" @input="recalcVr()"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono text-right bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Davek</label>
+              <input type="text" name="DAVEK" x-model="vrForm.DAVEK" readonly
+                     class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2 py-1.5 text-xs font-mono text-right" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bruto znesek</label>
+              <input type="text" name="BRUTOZNESEK" x-model="vrForm.BRUTOZNESEK" readonly
+                     class="w-full border border-blue-200 bg-blue-50 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-blue-900 text-right" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Opomba (max 240)</label>
+            <input type="text" name="OPOMBA" x-model="vrForm.OPOMBA" maxlength="240"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" @click="vrModalOpen = false"
+                    class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">
+              Prekliči
+            </button>
+            <button type="submit"
+                    class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
+              ✓ Shrani vrstico
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- Modal: Kopiraj delovni nalog -->
+  <% if (!isNew) { %>
+    <div x-show="copyModalOpen" x-cloak class="fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden" @click.away="copyModalOpen = false">
+        <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+          <h3 class="text-sm font-bold">Kopiraj delovni nalog [<%= glava.DN_ID || glava.DN_AI %>]</h3>
+          <button type="button" @click="copyModalOpen = false" class="text-slate-300 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+        </div>
+        <form method="POST" action="/moduli/delovni-nalogi/<%= glava.DN_AI %>/kopiraj"
+              data-dirty-guard="true"
+              class="p-4 space-y-3">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv novega DN *</label>
+            <input type="text" name="targetNaziv" value="<%= glava.NAZIV || '' %>" maxlength="80" required
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum od *</label>
+              <input type="date" name="targetDatum" value="<%= glava.DATUM_ISO %>" required
+                     class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum do</label>
+              <input type="date" name="targetDatumDo" value="<%= glava.DATUM_DO_ISO %>"
+                     class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+            </div>
+          </div>
+          <% if (!rules.dnGlOnly) { %>
+            <label class="flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" name="copyLines" value="1" checked class="rounded border-slate-300" />
+              <span>Kopiraj tudi vse postavke (DN_VR)</span>
+            </label>
+          <% } %>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" @click="copyModalOpen = false"
+                    class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">
+              Prekliči
+            </button>
+            <button type="submit"
+                    class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+              📋 Kopiraj DN
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  <% } %>
+</div>

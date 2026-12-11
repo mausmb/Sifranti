@@ -35,7 +35,8 @@ const SIDEBAR_MENU_GROUPS = [
       { menuKey: 'mnuSplosniRegije', label: 'Regije', href: '/sifranti/regije' },
       { menuKey: 'mnuSplosniKonti', label: 'Kontni plan', href: '/sifranti/konti' },
       { menuKey: 'mnuSplosniPakiranje', label: 'Pakiranje', href: '/sifranti/pakiranje' },
-      { menuKey: 'mnuSplosniVezneSifre', label: 'Vezne šifre', href: '/sifranti/vezne-sifre' }
+      { menuKey: 'mnuSplosniVezneSifre', label: 'Vezne šifre', href: '/sifranti/vezne-sifre' },
+      { menuKey: 'mnuSplosniBazenKarte', label: 'Bazenske karte', href: '/moduli/bazen' }
     ]
   },
   {
@@ -61,6 +62,16 @@ const SIDEBAR_MENU_GROUPS = [
     ]
   },
   {
+    menuKey: 'mnuJedilniListi',
+    label: 'Jedilni listi',
+    icon: '🍽️',
+    items: [
+      { menuKey: 'mnuJedilniVnos', label: 'Vnos jedilnih listov', href: '/moduli/jedilni-listi', exact: true },
+      { menuKey: 'mnuJedilniPolnjenje', label: 'Polnjenje Od — Do', href: '/moduli/jedilni-listi/polnjenje' },
+      { menuKey: 'mnuJedilniIzpisi', label: 'Izpisi & Naročilo s sestavo', href: '/moduli/jedilni-listi/izpisi' }
+    ]
+  },
+  {
     menuKey: 'mnuCenik',
     label: 'Cenik',
     icon: '🏷️',
@@ -68,6 +79,90 @@ const SIDEBAR_MENU_GROUPS = [
       { menuKey: 'mnuCenikVnos', label: 'Vsi ceniki', href: '/moduli/ceniki', exact: true },
       { menuKey: 'mnuCenikAktivni', label: 'Aktivni ceniki', href: '/moduli/ceniki/aktivni' },
       { menuKey: 'mnuCenikNov', label: '+ Nov cenik', href: '/moduli/ceniki/nov' }
+    ]
+  },
+  {
+    menuKey: 'mnuBazen',
+    label: 'Bazen',
+    icon: '🏊',
+    items: [
+      { menuKey: 'mnuBazenKarte', label: 'Bazenske karte', href: '/moduli/bazen' }
+    ]
+  },
+  {
+    menuKey: 'mnuMobile',
+    label: 'Mobile',
+    icon: '📱',
+    items: [
+      { menuKey: 'mnuMobileNaprave', label: 'Naprave', href: '/sifranti/mobile-naprave' },
+      { menuKey: 'mnuMobileProdajnaMesta', label: 'Prodajna mesta', href: '/moduli/mobile/prodajna-mesta' },
+      { menuKey: 'mnuMobileHitreTipke', label: 'Hitre tipke', href: '/moduli/mobile/hitre-tipke' },
+      { menuKey: 'mnuMobilePlacila', label: 'Prodajno mesto plačila', href: '/sifranti/mobile-placila' },
+      { menuKey: 'mnuMobileTiskalnikNarocila', label: 'Prodajno mesto tiskalnik naročila', href: '/sifranti/mobile-printer-naroc' },
+      { menuKey: 'mnuMobileTiskalniki', label: 'Tiskalniki', href: '/sifranti/pos-tiskalniki' },
+      { menuKey: 'mnuMobileVrsteTiskalnikov', label: 'Vrste tiskalnikov', href: '/sifranti/pos-vrste-tiskalnikov' },
+      { menuKey: 'mnuMobileWebPrint', label: 'WEB print', href: '/moduli/mobile/web-print' },
+      { menuKey: 'mnuMobileAktiviraj', label: '(De)aktiviraj napravo', href: '/moduli/mobile/aktivacija' }
+    ]
+  },
+  {
+    menuKey: 'mnuNarocilaStoritve',
+    label: 'Naročila storitve',
+    icon: '📑',
+    items: [
+      { menuKey: 'mnuNarocilaStoritveVnos', label: 'Naročila', href: '/moduli/narocila-storitve' },
+      { menuKey: 'mnuNarocilaStoritveKlavzule', label: 'Klavzule', href: '/sifranti/klavzule' }
+    ]
+  },
+  {
+    menuKey: 'mnuBoni',
+    label: 'Boni',
+    icon: '🎁',
+    items: [
+      { menuKey: 'mnuBoniSlabitev', label: 'Slabitev', href: '/moduli/boni-slabitev' },
+      { menuKey: 'mnuBoniSifrant', label: 'Boni (pregled in vnos)', href: '/sifranti/boni' }
+    ]
+  },
+  {
+    menuKey: 'mnuKadris',
+    label: 'Kadris',
+    icon: '🪪',
+    items: [
+      { menuKey: 'mnuKadrisUvozOsebja', label: 'Uvoz osebja Kadris', href: '/moduli/kadris-uvoz' }
+    ]
+  },
+  {
+    menuKey: 'mnuLojalnost',
+    label: 'Lojalnost',
+    icon: '🏅',
+    items: [
+      { menuKey: 'mnuLojalnostShema', label: 'Lojalnost shema', href: '/moduli/lojalnost' },
+      { menuKey: 'mnuLojalnostNatakar', label: 'Lojalnost natakar', href: '/sifranti/lojalnost-natakar' },
+      { menuKey: 'mnuLojalnostBr', label: 'Lojalnost BR', href: '/sifranti/lojalnost-br' },
+      { menuKey: 'mnuLojalnostTip', label: 'Lojalnost Tip', href: '/sifranti/lojalnost-tip' }
+    ]
+  },
+  {
+    menuKey: 'mnuLikvidacija',
+    label: 'Likv.',
+    icon: '📥',
+    items: [
+      { menuKey: 'mnuLikvTipFaktur', label: 'Tip pr. faktur', href: '/sifranti/likv-tip-faktur' },
+      { menuKey: 'mnuLikvVzorci', label: 'Vzorci', href: '/moduli/likvidacija/vzorci' },
+      { menuKey: 'mnuLikvBesedila', label: 'Besedila', href: '/sifranti/likv-besedila' },
+      { menuKey: 'mnuLikvKonti', label: 'Konti', href: '/sifranti/konti' },
+      { menuKey: 'mnuLikvVrstePrometa', label: 'Vrste prometa', href: '/sifranti/likv-vrste-prometa' }
+    ]
+  },
+  {
+    menuKey: 'mnuDelovniNalogi',
+    label: 'DN (Delovni nalogi)',
+    icon: '🛠️',
+    items: [
+      { menuKey: 'mnuDnNalogi', label: 'Delovni nalogi', href: '/moduli/delovni-nalogi' },
+      { menuKey: 'mnuDnDelovnaMesta', label: 'Delovna mesta', href: '/sifranti/delovna-mesta' },
+      { menuKey: 'mnuDnVrste', label: 'Vrste DN', href: '/sifranti/dn-vrste' },
+      { menuKey: 'mnuDnStatusi', label: 'Statusi DN', href: '/sifranti/dn-statusi' }
     ]
   },
   {
@@ -106,13 +201,6 @@ function extractAllowedMenuSet(user) {
   return null;
 }
 
-/**
- * Filtrira levi meni glede na prijavljenega uporabnika in njegove prioritete.
- * - Admin / XXL vidi vse skupine in postavke.
- * - Navaden uporabnik ne vidi `requiresAdmin` postavk.
- * - Če ima uporabnik naložene prioritete (`user.allowedMenus` / `user.privileges.menus`),
- *   vidi samo dovoljene `menuKey` postavke (ter `alwaysVisible` domačo stran).
- */
 function filterMenuForUser(user) {
   const isAdmin = Boolean(user && (user.isAdmin || user.isXXL));
   const allowedSet = isAdmin ? null : extractAllowedMenuSet(user);
@@ -135,9 +223,6 @@ function filterMenuForUser(user) {
 
 const { SIFRANTI_PRIVILEGE_KEYS } = require('@ros/skupni');
 
-/**
- * Ploski seznam vseh menuKey definicij za @ros/skupni createSharedPrioriteteRoutes.
- */
 function getMenuDefinitionsForPrioritete() {
   const defs = [
     { name: SIFRANTI_PRIVILEGE_KEYS.EDIT_ALL, caption: 'Šifranti — Dodajanje in urejanje zapisov' },

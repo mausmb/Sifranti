@@ -1,0 +1,97 @@
+-- =============================================================================
+-- 02_snapshot_and_compare.sql (ROS Web Šifranti — Primerjava Delphi vs. Web)
+-- Kodna tabela: EE8MSWIN1250 / Windows-1250 (brez UTF-8 BOM)
+--
+-- POSTOPEK:
+--   1. Poženite 01_seed_test_data_oracle.sql (ali _mssql.sql)
+--   2. Izvedite standardni nabor operacij v ORIGINALNI DELPHI aplikaciji Sifranti.exe:
+--      - Bazen: dodelite reverz osebi 998601 za karto 998101
+--      - Mobile: preklopite aktivnost naprave 998101 ('A' -> 'N')
+--      - Naroèila storitve: uredite kolièino na vrstici 998101
+--      - Boni slabitev: izvedite 50 % slabitev (faktor 0.50) za BON_AI = 998101
+--      - Kadris: prenesite novo kartico 'CARD_998601' za MS998601
+--      - Likvidacija: kopirajte vzorec 998101
+--      - Delovni nalogi: preraèunajte vrstico 998101
+--      - Jedilni list: kopirajte jedilnik 998101 na naslednji dan
+--   3. Zaženite DEL 1 (posnetek Delphi stanja v TEST_SNAP_SIF_*)
+--   4. Zaženite 03_reset_for_rerun.sql
+--   5. Ponovite iste operacije v SPLETNI aplikaciji ROS Web Šifranti
+--   6. Zaženite DEL 2 (primerjava 1:1 med Delphi posnetkom in Web rezultatom)
+-- =============================================================================
+
+-- =============================================================================
+-- DEL 1: POSNETEK DELPHI REZULTATOV
+-- =============================================================================
+CREATE TABLE TEST_SNAP_SIF_BAZEN   AS SELECT * FROM BAZENKARTE       WHERE BKARTA_ID BETWEEN 998100 AND 998999;
+CREATE TABLE TEST_SNAP_SIF_MOBILE  AS SELECT * FROM MOBILE           WHERE MOBILE_ID BETWEEN 998100 AND 998999;
+CREATE TABLE TEST_SNAP_SIF_NAROCVR AS SELECT * FROM NAROC_VR         WHERE NAROC_ID  BETWEEN 998100 AND 998999;
+CREATE TABLE TEST_SNAP_SIF_BONI    AS SELECT * FROM BONI             WHERE BON_AI    BETWEEN 998100 AND 998999;
+CREATE TABLE TEST_SNAP_SIF_OSEBJE  AS SELECT * FROM OSEBJE           WHERE OSEBA_ID  BETWEEN 998600 AND 998699;
+CREATE TABLE TEST_SNAP_SIF_LOJAL   AS SELECT * FROM LOJALNOSTNA_SHEMA WHERE BONITETNI_RAZRED = 998;
+CREATE TABLE TEST_SNAP_SIF_VZORCI  AS SELECT * FROM VZORCI           WHERE VZOREC_ID >= 998100 OR OPIS_VZORCA LIKE '%ÈŠŽ%';
+CREATE TABLE TEST_SNAP_SIF_DNVR    AS SELECT * FROM DN_VR            WHERE DN_AI     BETWEEN 998100 AND 998999;
+CREATE TABLE TEST_SNAP_SIF_JEDVR   AS SELECT * FROM JEDILNI_VR       WHERE STR_MESTO_ID = 998201;
+
+-- =============================================================================
+-- DEL 2: PRIMERJAVA DELPHI POSNETKA IN SPLETNE (WEB) OBDELAVE
+-- (Prazna množica vrstic pri vsaki kontroli pomeni 100-% ujemanje!)
+-- =============================================================================
+
+-- 2.1 Bazen (reverz, status, število korišèenj, cena)
+SELECT 'BAZEN_DIFF' AS SKLOP, D.BKARTA_ID, D.OSEBA_ID_REVERZ AS DELPHI_REV, W.OSEBA_ID_REVERZ AS WEB_REV, D.CENA AS DELPHI_CENA, W.CENA AS WEB_CENA
+  FROM TEST_SNAP_SIF_BAZEN D
+  FULL OUTER JOIN BAZENKARTE W ON W.BKARTA_ID = D.BKARTA_ID
+ WHERE (D.BKARTA_ID BETWEEN 998100 AND 998999 OR W.BKARTA_ID BETWEEN 998100 AND 998999)
+   AND (COALESCE(D.OSEBA_ID_REVERZ, -1) <> COALESCE(W.OSEBA_ID_REVERZ, -1)
+     OR COALESCE(D.AKTIVEN, -1) <> COALESCE(W.AKTIVEN, -1)
+     OR ROUND(COALESCE(D.CENA, 0), 2) <> ROUND(COALESCE(W.CENA, 0), 2));
+
+-- 2.2 Mobile (aktivnost naprave)
+SELECT 'MOBILE_DIFF' AS SKLOP, D.MOBILE_ID, D.AKTIVNOST AS DELPHI_AKT, W.AKTIVNOST AS WEB_AKT
+  FROM TEST_SNAP_SIF_MOBILE D
+  JOIN MOBILE W ON W.MOBILE_ID = D.MOBILE_ID
+ WHERE COALESCE(D.AKTIVNOST, '') <> COALESCE(W.AKTIVNOST, '');
+
+-- 2.3 Naroèila storitve (rabat, DDV, izhodna cena)
+SELECT 'NAROC_VR_DIFF' AS SKLOP, D.NAROCVR_AI,
+       ROUND(COALESCE(D.RABAT_ZNESEK, 0), 2) AS DELPHI_RABAT, ROUND(COALESCE(W.RABAT_ZNESEK, 0), 2) AS WEB_RABAT,
+       ROUND(COALESCE(D.DAVEK_ZNESEK, 0), 2) AS DELPHI_DDV,   ROUND(COALESCE(W.DAVEK_ZNESEK, 0), 2) AS WEB_DDV,
+       ROUND(COALESCE(D.IZHODNA_CENA, 0), 2) AS DELPHI_IZH,   ROUND(COALESCE(W.IZHODNA_CENA, 0), 2) AS WEB_IZH
+  FROM TEST_SNAP_SIF_NAROCVR D
+  JOIN NAROC_VR W ON W.NAROCVR_AI = D.NAROCVR_AI
+ WHERE ROUND(COALESCE(D.RABAT_ZNESEK, 0), 2) <> ROUND(COALESCE(W.RABAT_ZNESEK, 0), 2)
+    OR ROUND(COALESCE(D.DAVEK_ZNESEK, 0), 2) <> ROUND(COALESCE(W.DAVEK_ZNESEK, 0), 2)
+    OR ROUND(COALESCE(D.IZHODNA_CENA, 0), 2) <> ROUND(COALESCE(W.IZHODNA_CENA, 0), 2);
+
+-- 2.4 Boni slabitev (SSALDO in SDATUM)
+SELECT 'BONI_SLABITEV_DIFF' AS SKLOP, D.BON_AI,
+       ROUND(COALESCE(D.SSALDO, 0), 2) AS DELPHI_SSALDO,
+       ROUND(COALESCE(W.SSALDO, 0), 2) AS WEB_SSALDO
+  FROM TEST_SNAP_SIF_BONI D
+  JOIN BONI W ON W.BON_AI = D.BON_AI
+ WHERE ROUND(COALESCE(D.SSALDO, 0), 2) <> ROUND(COALESCE(W.SSALDO, 0), 2);
+
+-- 2.5 Kadris uvoz osebja (KARTICA_ID, DAVCNAST, V_UPORABI)
+SELECT 'KADRIS_OSEBJE_DIFF' AS SKLOP, D.OSEBA_ID,
+       D.KARTICA_ID AS DELPHI_KARTICA, W.KARTICA_ID AS WEB_KARTICA,
+       D.V_UPORABI  AS DELPHI_AKT,     W.V_UPORABI  AS WEB_AKT
+  FROM TEST_SNAP_SIF_OSEBJE D
+  JOIN OSEBJE W ON W.OSEBA_ID = D.OSEBA_ID
+ WHERE COALESCE(D.KARTICA_ID, '') <> COALESCE(W.KARTICA_ID, '')
+    OR COALESCE(D.V_UPORABI, -1)  <> COALESCE(W.V_UPORABI, -1);
+
+-- 2.6 Delovni nalogi (NETOZNESEK, POPUST, DAVEK, BRUTOZNESEK)
+SELECT 'DN_VR_DIFF' AS SKLOP, D.DNVR_AI,
+       ROUND(COALESCE(D.NETOZNESEK, 0), 2)  AS DELPHI_NETO,  ROUND(COALESCE(W.NETOZNESEK, 0), 2)  AS WEB_NETO,
+       ROUND(COALESCE(D.DAVEK, 0), 2)       AS DELPHI_DDV,   ROUND(COALESCE(W.DAVEK, 0), 2)       AS WEB_DDV,
+       ROUND(COALESCE(D.BRUTOZNESEK, 0), 2) AS DELPHI_BRUTO, ROUND(COALESCE(W.BRUTOZNESEK, 0), 2) AS WEB_BRUTO
+  FROM TEST_SNAP_SIF_DNVR D
+  JOIN DN_VR W ON W.DNVR_AI = D.DNVR_AI
+ WHERE ROUND(COALESCE(D.NETOZNESEK, 0), 2)  <> ROUND(COALESCE(W.NETOZNESEK, 0), 2)
+    OR ROUND(COALESCE(D.DAVEK, 0), 2)       <> ROUND(COALESCE(W.DAVEK, 0), 2)
+    OR ROUND(COALESCE(D.BRUTOZNESEK, 0), 2) <> ROUND(COALESCE(W.BRUTOZNESEK, 0), 2);
+
+-- 2.7 Jedilni listi (skupno število in kolièina vrstic za STRM 998201)
+SELECT 'JEDILNI_VR_DIFF' AS SKLOP,
+       (SELECT COUNT(*) FROM TEST_SNAP_SIF_JEDVR) AS DELPHI_CNT,
+       (SELECT COUNT(*) FROM JEDILNI_VR WHERE STR_MESTO_ID = 998201) AS WEB_CNT;

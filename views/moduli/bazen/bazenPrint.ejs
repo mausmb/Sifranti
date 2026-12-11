@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= title || 'Tisk bazenskih kart' %></title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      color: #0f172a;
+      background: #f1f5f9;
+    }
+    .toolbar {
+      max-width: 960px;
+      margin: 0 auto 16px auto;
+      padding: 10px 14px;
+      background: #0f172a;
+      color: #ffffff;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .toolbar-actions { display: flex; gap: 8px; }
+    .btn {
+      padding: 6px 14px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-primary { background: #2563eb; color: #ffffff; }
+    .btn-secondary { background: #334155; color: #e2e8f0; }
+    .cards-grid {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .bazen-card {
+      background: #ffffff;
+      border: 1.5px solid #0f172a;
+      border-radius: 10px;
+      padding: 12px 14px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 185px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 1px dashed #cbd5e1;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+    .card-type {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    .card-id {
+      font-family: Consolas, monospace;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .card-service {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .card-meta {
+      font-size: 11px;
+      color: #334155;
+      line-height: 1.45;
+    }
+    .barcode-box {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      text-align: center;
+    }
+    .barcode-box svg {
+      max-width: 100%;
+      height: 44px;
+    }
+    .barcode-caption {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      margin-top: 2px;
+    }
+    .empty-box {
+      max-width: 960px;
+      margin: 24px auto;
+      padding: 24px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      text-align: center;
+      font-size: 13px;
+      color: #64748b;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .toolbar { display: none !important; }
+      .cards-grid {
+        max-width: none;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+      .bazen-card {
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div>
+      <strong><%= title %></strong>
+      <span style="font-size: 12px; color: #94a3b8; margin-left: 8px;">(Skupaj kart za tisk: <%= cards.length %>)</span>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn btn-primary" onclick="window.print()">Natisni</button>
+      <a href="/moduli/bazen" class="btn btn-secondary">Nazaj na Bazenske karte</a>
+    </div>
+  </div>
+
+  <% if (!cards || !cards.length) { %>
+    <div class="empty-box">
+      V izbranem razponu (<%= odKarte %> – <%= doKarte %>) ni najdenih bazenskih kart za tiskanje.
+    </div>
+  <% } else { %>
+    <div class="cards-grid">
+      <% cards.forEach(function(c) { %>
+        <div class="bazen-card">
+          <div>
+            <div class="card-header">
+              <span class="card-type"><%= c.VRSTA_KARTE_LABEL %></span>
+              <span class="card-id">#<%= c.BKARTA_ID %></span>
+            </div>
+            <div class="card-service">
+              <%= c.NIVO4_NAZIV || ('Storitev #' + (c.NIVO4_ID || '')) %>
+            </div>
+            <div class="card-meta">
+              <div>Veljavnost: <strong><%= c.DATUM_OD_SLO || '—' %></strong> – <strong><%= c.DATUM_DO_SLO || '—' %></strong></div>
+              <% if (c.IME || c.PRIIMEK) { %>
+                <div>Imetnik: <strong><%= [c.IME, c.PRIIMEK].filter(Boolean).join(' ') %></strong></div>
+              <% } %>
+              <% if (Number(c.STKORISCENJ || 0) > 1) { %>
+                <div>Število koriščenj: <strong><%= c.STKORISCENJ %></strong></div>
+              <% } %>
+              <% if (Number(c.CENA || 0) > 0) { %>
+                <div>Cena: <strong><%= Number(c.CENA).toFixed(2) %> EUR</strong></div>
+              <% } %>
+              <% if (c.RFID) { %>
+                <div>RFID: <span style="font-family: Consolas, monospace;"><%= c.RFID %></span></div>
+              <% } %>
+            </div>
+          </div>
+
+          <div class="barcode-box">
+            <%- c.BARCODE_SVG %>
+            <div class="barcode-caption"><%= c.BKARTA_ID %></div>
+          </div>
+        </div>
+      <% }); %>
+    </div>
+  <% } %>
+</body>
+</html>

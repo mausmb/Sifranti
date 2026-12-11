@@ -1,0 +1,852 @@
+<%
+  const escJs = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
+  const isEditing = formMode === 'edit';
+  const isFormOpen = formMode === 'edit' || formMode === 'new';
+%>
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    editorOpen: <%= isFormOpen ? 'true' : 'false' %>,
+    batchOpen: <%= activePanel === 'batch' ? 'true' : 'false' %>,
+    reverzOpen: <%= activePanel === 'reverz' ? 'true' : 'false' %>,
+    printRangeOpen: false,
+
+    vrstaKarte: '<%= card.VRSTAKARTE || 1 %>',
+    aktiven: '<%= card.AKTIVEN || 2 %>',
+    nivo4Id: '<%= card.NIVO4_ID ?? '' %>',
+    nivo4Naziv: '<%= escJs(card.NIVO4_NAZIV || '') %>',
+    placiloId: '<%= card.PLACILO_ID ?? '' %>',
+    placiloNaziv: '<%= escJs(card.PLACILO_NAZIV || '') %>',
+    strmId: '<%= card.STRM_ID ?? '' %>',
+    strmNaziv: '<%= escJs(card.STRM_NAZIV || '') %>',
+    aktiviralId: '<%= card.AKTIVIRAL_ID ?? '' %>',
+    aktiviralNaziv: '<%= escJs(card.AKTIVIRAL_NAZIV || '') %>',
+    reverzId: '<%= card.OSEBA_ID_REVERZ ?? 0 %>',
+    reverzNaziv: '<%= escJs(card.REVERZ_NAZIV || '') %>',
+
+    hasExistingPhoto: <%= Number(card.IMA_SLIKO || 0) > 0 && isEditing ? 'true' : 'false' %>,
+    photoPreviewUrl: '<%= Number(card.IMA_SLIKO || 0) > 0 && isEditing ? ('/moduli/bazen/' + card.BKARTA_ID + '/slika') : '' %>',
+    slikaBase64: '',
+    clearSlika: '0',
+
+    batchMode: 'range',
+    batchNivo4Id: '<%= batchDefaults.nivo4Id ?? '' %>',
+    batchNivo4Naziv: '',
+    batchPlaciloId: '<%= batchDefaults.placiloId ?? '' %>',
+    batchPlaciloNaziv: '',
+    batchStrmId: '',
+    batchStrmNaziv: '',
+    batchReverzId: '<%= batchDefaults.osebaIdReverz ?? 0 %>',
+    batchReverzNaziv: '',
+
+    revOdKarte: '<%= batchDefaults.odKarte %>',
+    revDoKarte: '<%= batchDefaults.doKarte %>',
+    revOsebaId: '',
+    revOsebaNaziv: '',
+
+    printOd: '<%= isEditing ? card.BKARTA_ID : batchDefaults.odKarte %>',
+    printDo: '<%= isEditing ? card.BKARTA_ID : batchDefaults.doKarte %>',
+
+    onVrstaKarteChanged() {
+      <% if (!isEditing) { %>
+        const vk = Number(this.vrstaKarte || 1);
+        this.aktiven = [1, 3, 5].includes(vk) ? '2' : '1';
+        if (vk === 1 && <%= Number(iniRules.bazenDefaultPlaciloIdLetna || 0) %> > 0 && !this.placiloId) {
+          this.placiloId = '<%= iniRules.bazenDefaultPlaciloIdLetna || '' %>';
+        } else if (vk === 2 && <%= Number(iniRules.bazenDefaultPlaciloIdZaposleni || 0) %> > 0 && !this.placiloId) {
+          this.placiloId = '<%= iniRules.bazenDefaultPlaciloIdZaposleni || '' %>';
+        }
+      <% } %>
+    },
+
+    openF2(type, title, target, returnRef) {
+      if (typeof window.rosOpenF2Lookup !== 'function') return;
+      window.rosOpenF2Lookup({
+        type,
+        title,
+        returnFocusEl: returnRef && this.$refs[returnRef] ? this.$refs[returnRef] : null,
+        onSelect: (item) => {
+          const id = item.ID ?? item.id ?? '';
+          const naziv = item.NAZIV ?? item.naziv ?? '';
+          if (target === 'nivo4') { this.nivo4Id = id; this.nivo4Naziv = naziv; }
+          else if (target === 'placilo') { this.placiloId = id; this.placiloNaziv = naziv; }
+          else if (target === 'strm') { this.strmId = id; this.strmNaziv = naziv; }
+          else if (target === 'aktiviral') { this.aktiviralId = id; this.aktiviralNaziv = naziv; }
+          else if (target === 'reverz') { this.reverzId = id; this.reverzNaziv = naziv; }
+          else if (target === 'batchNivo4') { this.batchNivo4Id = id; this.batchNivo4Naziv = naziv; }
+          else if (target === 'batchPlacilo') { this.batchPlaciloId = id; this.batchPlaciloNaziv = naziv; }
+          else if (target === 'batchStrm') { this.batchStrmId = id; this.batchStrmNaziv = naziv; }
+          else if (target === 'batchReverz') { this.batchReverzId = id; this.batchReverzNaziv = naziv; }
+          else if (target === 'revOseba') { this.revOsebaId = id; this.revOsebaNaziv = naziv; }
+          if (window.RosDirtyGuard && typeof window.RosDirtyGuard.markDirty === 'function') {
+            window.RosDirtyGuard.markDirty();
+          }
+          this.$nextTick(() => {
+            if (returnRef && this.$refs[returnRef]) this.$refs[returnRef].focus();
+          });
+        }
+      });
+    },
+
+    handlePhotoSelect(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        if (window.uiAlert) window.uiAlert('Izberite slikovno datoteko (JPG, PNG, BMP, WEBP).');
+        evt.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const rawDataUrl = String(e.target.result || '');
+        const img = new Image();
+        img.onload = () => {
+          // Prilagoditev na max 240x240 JPEG po zgledu Delphi btnLoadSlikaClick (200x200)
+          const maxDim = 240;
+          let w = img.width || maxDim;
+          let h = img.height || maxDim;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.max(1, Math.round(w * ratio));
+            h = Math.max(1, Math.round(h * ratio));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const resizedDataUrl = canvas.toDataURL('image/jpeg', 0.86);
+          this.slikaBase64 = resizedDataUrl;
+          this.photoPreviewUrl = resizedDataUrl;
+          this.clearSlika = '0';
+          if (window.RosDirtyGuard && typeof window.RosDirtyGuard.markDirty === 'function') {
+            window.RosDirtyGuard.markDirty();
+          }
+        };
+        img.onerror = () => {
+          this.slikaBase64 = rawDataUrl;
+          this.photoPreviewUrl = rawDataUrl;
+          this.clearSlika = '0';
+        };
+        img.src = rawDataUrl;
+      };
+      reader.readAsDataURL(file);
+    },
+
+    removePhoto() {
+      this.slikaBase64 = '';
+      this.photoPreviewUrl = '';
+      this.clearSlika = '1';
+      if (this.$refs.photoFileInput) this.$refs.photoFileInput.value = '';
+      if (window.RosDirtyGuard && typeof window.RosDirtyGuard.markDirty === 'function') {
+        window.RosDirtyGuard.markDirty();
+      }
+    }
+  }"
+>
+  <!-- Zgornja orodna vrstica in gumbi po vrsti karte (FormBazenKarte pnlMenu) -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a
+        href="/moduli/bazen?new=1<%= filters.vrstaKarte ? '&vrstaKarte=' + filters.vrstaKarte : '' %>"
+        class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm"
+      >
+        + Nova karta
+      </a>
+
+      <button
+        type="button"
+        @click="batchOpen = !batchOpen; if (batchOpen) reverzOpen = false;"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer"
+        :class="batchOpen ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+      >
+        Kreiraj serijske karte
+      </button>
+
+      <button
+        type="button"
+        @click="reverzOpen = !reverzOpen; if (reverzOpen) batchOpen = false;"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer"
+        :class="reverzOpen ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+      >
+        Določi reverz za osebo
+      </button>
+
+      <button
+        type="button"
+        @click="printRangeOpen = !printRangeOpen"
+        class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+      >
+        Tiskaj karte / kupone
+      </button>
+
+      <a
+        href="/moduli/bazen/export.csv?vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+        class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+      >
+        Izvoz CSV (CP1250)
+      </a>
+    </div>
+
+    <div class="text-xs text-slate-500 font-medium">
+      Prikazanih: <span class="font-bold text-slate-800"><%= rows.length %></span> kart
+    </div>
+  </div>
+
+  <!-- Hitri filtri po vrsti karte (Vse, Časovna=1, Zaposleni=2, Serijska=3, Abonma=5, Enkratna=4) -->
+  <div class="flex flex-wrap items-center gap-1.5">
+    <% vrstaKarteTabs.forEach(function(tab) {
+      const activeTab = Number(filters.vrstaKarte || 0) === Number(tab.value);
+    %>
+      <a
+        href="/moduli/bazen?vrstaKarte=<%= tab.value %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors <%= activeTab ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>"
+      >
+        <%= tab.label %><%= tab.value > 0 ? ' (' + tab.value + ')' : '' %>
+      </a>
+    <% }); %>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Razpon za tiskanje kart / kuponov -->
+  <div x-show="printRangeOpen" x-cloak class="bg-slate-50 rounded-xl border border-slate-300 p-3 flex flex-wrap items-end gap-3">
+    <div>
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">OD karte</label>
+      <input type="number" x-model="printOd" min="1" class="w-32 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+    </div>
+    <div>
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">DO karte</label>
+      <input type="number" x-model="printDo" min="1" class="w-32 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+    </div>
+    <a
+      :href="'/moduli/bazen/print?od=' + encodeURIComponent(printOd || '') + '&do=' + encodeURIComponent(printDo || printOd || '')"
+      target="_blank"
+      rel="noopener"
+      class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+    >
+      Odpri predogled tiskanja (Code 128)
+    </a>
+    <button type="button" @click="printRangeOpen = false" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-600 cursor-pointer">
+      Skrij
+    </button>
+  </div>
+
+  <!-- Panel 1: Paketno kreiranje kart / serijskih kart (pnlKreirajSerijskeKarte) -->
+  <form
+    x-show="batchOpen"
+    x-cloak
+    method="POST"
+    action="/moduli/bazen/batch-create"
+    data-dirty-guard="true"
+    data-confirm="Ali res želite paketno kreirati izbrano serijo bazenskih kart?"
+    data-confirm-title="Paketno kreiranje bazenskih kart"
+    data-confirm-ok="Kreiraj karte"
+    class="bg-indigo-50/60 rounded-xl border border-indigo-200 shadow-sm p-4 space-y-3"
+  >
+    <div class="flex items-center justify-between border-b border-indigo-200 pb-2">
+      <div>
+        <h2 class="text-xs font-bold text-indigo-950 uppercase tracking-wide">Paketno kreiranje kart / serijskih kuponov</h2>
+        <p class="text-[11px] text-indigo-700">Kreiranje razpona kart (OD–DO) ali določenega števila kart od MAX(BKARTA_ID)+1 v transakciji.</p>
+      </div>
+      <button type="button" @click="batchOpen = false" class="text-slate-500 hover:text-slate-800 text-sm font-bold cursor-pointer">✕</button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Način določitve številk</label>
+        <select name="batchMode" x-model="batchMode" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <option value="range">Razpon OD karte .. DO karte</option>
+          <option value="count">Število kart (od MAX+1)</option>
+        </select>
+      </div>
+
+      <div class="md:col-span-2" x-show="batchMode === 'range'">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">OD karte *</label>
+        <input type="number" name="odKarte" value="<%= batchDefaults.odKarte %>" min="1"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+
+      <div class="md:col-span-2" x-show="batchMode === 'range'">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">DO karte *</label>
+        <input type="number" name="doKarte" value="<%= batchDefaults.doKarte %>" min="1"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+
+      <div class="md:col-span-4" x-show="batchMode === 'count'">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Število novih kart (od MAX+1) *</label>
+        <input type="number" name="count" value="<%= batchDefaults.count %>" min="1" max="5000"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Vrsta karte *</label>
+        <select name="vrstaKarte" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% vrstaKarteOptions.forEach(function(opt) { %>
+            <option value="<%= opt.value %>" <%= Number(batchDefaults.vrstaKarte) === Number(opt.value) ? 'selected' : '' %>>
+              <%= opt.value %> — <%= opt.shortLabel %>
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Aktivnost (1 korišč. / 2 prod.) *</label>
+        <select name="aktiven" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% aktivenOptions.forEach(function(opt) { %>
+            <option value="<%= opt.value %>" <%= Number(batchDefaults.aktiven) === Number(opt.value) ? 'selected' : '' %>>
+              <%= opt.label %>
+            </option>
+          <% }); %>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">OD datum *</label>
+        <input type="date" name="datumOd" value="<%= batchDefaults.datumOd %>" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">DO datum *</label>
+        <input type="date" name="datumDo" value="<%= batchDefaults.datumDo %>" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <div class="md:col-span-5">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Nivo4 ID (F2 bazenski artikel) *</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="nivo4Id" x-model="batchNivo4Id" x-ref="batchNivo4Input" required
+                 @keydown.f2.prevent="openF2('nivo4-bazen', 'Iskanje bazenskega artikla (NIVO4)', 'batchNivo4', 'batchNivo4Input')"
+                 class="w-28 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('nivo4-bazen', 'Iskanje bazenskega artikla (NIVO4)', 'batchNivo4', 'batchNivo4Input')"
+                  class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="batchNivo4Naziv" readonly placeholder="Naziv artikla..."
+                 class="flex-1 border border-slate-200 bg-white/70 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Cena (EUR)</label>
+        <input type="text" name="cena" value="<%= batchDefaults.cena %>"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Plačilo ID (F2 vrsta plačila)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="placiloId" x-model="batchPlaciloId" x-ref="batchPlaciloInput"
+                 @keydown.f2.prevent="openF2('vrsta-placila', 'Iskanje vrste plačila (NACPLAC)', 'batchPlacilo', 'batchPlaciloInput')"
+                 class="w-20 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('vrsta-placila', 'Iskanje vrste plačila (NACPLAC)', 'batchPlacilo', 'batchPlaciloInput')"
+                  class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="batchPlaciloNaziv" readonly placeholder="Vrsta plačila..."
+                 class="flex-1 border border-slate-200 bg-white/70 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Oseba za reverz (F2 osebje)</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="osebaIdReverz" x-model="batchReverzId" x-ref="batchReverzInput"
+                 @keydown.f2.prevent="openF2('osebje', 'Iskanje osebe za reverz', 'batchReverz', 'batchReverzInput')"
+                 class="w-20 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('osebje', 'Iskanje osebe za reverz', 'batchReverz', 'batchReverzInput')"
+                  class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="batchReverzNaziv" readonly placeholder="Ime in priimek..."
+                 class="flex-1 border border-slate-200 bg-white/70 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+
+      <div class="md:col-span-4 flex justify-end gap-2">
+        <button type="button" @click="batchOpen = false" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">
+          Prekliči
+        </button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+          Kreiraj serijske karte
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <!-- Panel 2: Določi reverz za osebo na seriji kart (btnOsebaReverzUpdateClick) -->
+  <form
+    x-show="reverzOpen"
+    x-cloak
+    method="POST"
+    action="/moduli/bazen/reverz-update"
+    data-dirty-guard="true"
+    data-confirm="Ali res želite določiti izbrano osebo za reverz na seriji kart (velja za VRSTAKARTE = 3)?"
+    data-confirm-title="Določitev reverza na seriji kart"
+    data-confirm-ok="Posodobi reverz"
+    class="bg-amber-50/70 rounded-xl border border-amber-200 shadow-sm p-4 space-y-3"
+  >
+    <div class="flex items-center justify-between border-b border-amber-200 pb-2">
+      <div>
+        <h2 class="text-xs font-bold text-amber-950 uppercase tracking-wide">Določi reverz za osebo (Serijske karte — VRSTAKARTE = 3)</h2>
+        <p class="text-[11px] text-amber-800">Posodobi polje OSEBA_ID_REVERZ za vse serijske karte v izbranem razponu OD karte .. DO karte.</p>
+      </div>
+      <button type="button" @click="reverzOpen = false" class="text-slate-500 hover:text-slate-800 text-sm font-bold cursor-pointer">✕</button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">OD karte *</label>
+        <input type="number" name="odKarte" x-model="revOdKarte" min="1" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">DO karte *</label>
+        <input type="number" name="doKarte" x-model="revDoKarte" min="1" required
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+      <div class="md:col-span-5">
+        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Oseba za reverz (F2 osebje) *</label>
+        <div class="flex gap-1.5">
+          <input type="text" name="osebaId" x-model="revOsebaId" x-ref="revOsebaInput" required
+                 @keydown.f2.prevent="openF2('osebje', 'Iskanje osebe za reverz', 'revOseba', 'revOsebaInput')"
+                 class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          <button type="button" @click="openF2('osebje', 'Iskanje osebe za reverz', 'revOseba', 'revOsebaInput')"
+                  class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+          <input type="text" x-model="revOsebaNaziv" readonly placeholder="Izberite osebo..."
+                 class="flex-1 border border-slate-200 bg-white/70 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+      <div class="md:col-span-3 flex justify-end gap-2">
+        <button type="button" @click="reverzOpen = false" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">
+          Prekliči
+        </button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+          Določi reverz
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <!-- Panel 3: Obrazec za vnos / urejanje posamezne karte (BAZENKARTE — vsi stolpci + slika) -->
+  <form
+    x-show="editorOpen"
+    x-cloak
+    method="POST"
+    action="/moduli/bazen/save"
+    data-dirty-guard="true"
+    data-dirty-message="Na obrazcu bazenske karte imate neshranjene spremembe. Ali jih želite shraniti ali zavreči?"
+    class="bg-white rounded-xl border border-slate-300 shadow-sm p-4 space-y-3"
+  >
+    <input type="hidden" name="_origBkartaId" value="<%= isEditing ? card.BKARTA_ID : '' %>" />
+    <input type="hidden" name="_filterVrstaKarte" value="<%= filters.vrstaKarte || 0 %>" />
+    <input type="hidden" name="_filterAktiven" value="<%= filters.aktiven || '' %>" />
+    <input type="hidden" name="_filterQ" value="<%= filters.q || '' %>" />
+    <input type="hidden" name="slikaBase64" :value="slikaBase64" />
+    <input type="hidden" name="clearSlika" :value="clearSlika" />
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+      <div class="flex items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded bg-blue-600 text-white text-xs font-bold">
+          <%= isEditing ? ('Urejanje karte #' + card.BKARTA_ID) : 'Nova bazenska karta' %>
+        </span>
+        <% if (isEditing && (card.RACUN_ID || card.PRODAJA_RACUN_ID)) { %>
+          <span class="text-[11px] text-slate-500 font-mono">
+            Račun: <%= card.RACUN_ID || '—' %> · Prodaja račun: <%= card.PRODAJA_RACUN_ID || '—' %>
+          </span>
+        <% } %>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <% if (isEditing) { %>
+          <a href="/moduli/bazen/<%= card.BKARTA_ID %>/print" target="_blank" rel="noopener"
+             class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-700">
+            Tiskaj karto
+          </a>
+        <% } %>
+        <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+          ✓ Shrani karto
+        </button>
+        <a href="/moduli/bazen?vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+           class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+          ✕ Zapri urejanje
+        </a>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Levo: Vsa polja tabele BAZENKARTE -->
+      <div class="lg:col-span-9 space-y-3">
+        <!-- 1. vrstica: Karta ID, Vrsta karte, RFID, Aktivnost, Koriščeno -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Karta ID *</label>
+            <input type="number" name="BKARTA_ID" value="<%= card.BKARTA_ID %>" <%= isEditing ? 'readonly' : '' %>
+                   class="w-full border rounded-lg px-2.5 py-1.5 text-xs font-mono <%= isEditing ? 'border-slate-200 bg-slate-100 text-slate-700' : 'border-slate-300 bg-white' %>" />
+          </div>
+
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta karte *</label>
+            <select name="VRSTAKARTE" x-model="vrstaKarte" @change="onVrstaKarteChanged()"
+                    class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+              <% vrstaKarteOptions.forEach(function(opt) { %>
+                <option value="<%= opt.value %>"><%= opt.value %> — <%= opt.label %></option>
+              <% }); %>
+            </select>
+          </div>
+
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">RFID (max 25)</label>
+            <input type="text" name="RFID" value="<%= card.RFID || '' %>" maxlength="25"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aktivnost (1/2) *</label>
+            <select name="AKTIVEN" x-model="aktiven" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+              <% aktivenOptions.forEach(function(opt) { %>
+                <option value="<%= opt.value %>"><%= opt.label %></option>
+              <% }); %>
+            </select>
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Koriščeno</label>
+            <input type="number" name="KORISCENO" value="<%= card.KORISCENO ?? 1 %>"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          </div>
+        </div>
+
+        <!-- 2. vrstica: Datum OD, Datum DO, NIVO4_ID (F2 nivo4-bazen), Količina, Cena -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum OD *</label>
+            <input type="date" name="DATUM_OD" value="<%= card.DATUM_OD_ISO || '' %>" required
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum DO *</label>
+            <input type="date" name="DATUM_DO" value="<%= card.DATUM_DO_ISO || '' %>" required
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+          <div class="sm:col-span-5">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nivo4 ID * (F2 bazenski artikel)</label>
+            <div class="flex gap-1.5">
+              <input type="text" name="NIVO4_ID" x-model="nivo4Id" x-ref="nivo4Input" required
+                     @keydown.f2.prevent="openF2('nivo4-bazen', 'Iskanje bazenskega artikla (NIVO4)', 'nivo4', 'nivo4Input')"
+                     class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" @click="openF2('nivo4-bazen', 'Iskanje bazenskega artikla (NIVO4)', 'nivo4', 'nivo4Input')"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              <input type="text" x-model="nivo4Naziv" readonly placeholder="Naziv artikla..."
+                     class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+          <div class="sm:col-span-1">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kol.</label>
+            <input type="text" name="KOLICINA" value="<%= card.KOLICINA ?? 1 %>"
+                   class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cena (EUR)</label>
+            <input type="text" name="CENA" value="<%= card.CENA ?? 0 %>"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          </div>
+        </div>
+
+        <!-- 3. vrstica: Plačilo ID (F2 vrsta-placila), STRM ID (F2 strm), Št. koriščenj, Št. koriščenj INI, Veljavnost dni -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-4">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Plačilo ID (F2 vrsta plačila)</label>
+            <div class="flex gap-1.5">
+              <input type="text" name="PLACILO_ID" x-model="placiloId" x-ref="placiloInput"
+                     @keydown.f2.prevent="openF2('vrsta-placila', 'Iskanje vrste plačila (NACPLAC)', 'placilo', 'placiloInput')"
+                     class="w-20 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" @click="openF2('vrsta-placila', 'Iskanje vrste plačila (NACPLAC)', 'placilo', 'placiloInput')"
+                      class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              <input type="text" x-model="placiloNaziv" readonly placeholder="Vrsta plačila..."
+                     class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+
+          <div class="sm:col-span-4">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">STRM ID (F2 stroškovno mesto)</label>
+            <div class="flex gap-1.5">
+              <input type="text" name="STRM_ID" x-model="strmId" x-ref="strmInput"
+                     @keydown.f2.prevent="openF2('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'strmInput')"
+                     class="w-20 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" @click="openF2('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'strmInput')"
+                      class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              <input type="text" x-model="strmNaziv" readonly placeholder="Naziv STRM..."
+                     class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+
+          <div class="sm:col-span-1">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Koriščenj</label>
+            <input type="number" name="STKORISCENJ" value="<%= card.STKORISCENJ ?? 1 %>"
+                   class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          </div>
+          <div class="sm:col-span-1">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kor. INI</label>
+            <input type="number" name="STKORISCENJ_INI" value="<%= card.STKORISCENJ_INI ?? card.STKORISCENJ ?? 1 %>"
+                   class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Veljavnost dni</label>
+            <input type="number" name="VELJAVNODNI" value="<%= card.VELJAVNODNI ?? 365 %>"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          </div>
+        </div>
+
+        <!-- 4. vrstica: Ime, Priimek, Naslov -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ime (max 50)</label>
+            <input type="text" name="IME" value="<%= card.IME || '' %>" maxlength="50"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Priimek (max 50)</label>
+            <input type="text" name="PRIIMEK" value="<%= card.PRIIMEK || '' %>" maxlength="50"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+          <div class="sm:col-span-6">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naslov (max 300)</label>
+            <input type="text" name="NASLOV" value="<%= card.NASLOV || '' %>" maxlength="300"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+        </div>
+
+        <!-- 5. vrstica: Referenca aktivacije, Aktiviral ID, Datum aktivacije, Oseba za reverz (F2 osebje) -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Referenca aktivacije (max 100)</label>
+            <input type="text" name="REFERENCA_AKTIVACIJE" value="<%= card.REFERENCA_AKTIVACIJE || '' %>" maxlength="100"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aktiviral (F2 osebje)</label>
+            <div class="flex gap-1">
+              <input type="text" name="AKTIVIRAL_ID" x-model="aktiviralId" x-ref="aktiviralInput"
+                     @keydown.f2.prevent="openF2('osebje', 'Iskanje osebe (Aktiviral)', 'aktiviral', 'aktiviralInput')"
+                     class="w-16 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" @click="openF2('osebje', 'Iskanje osebe (Aktiviral)', 'aktiviral', 'aktiviralInput')"
+                      class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              <input type="text" x-model="aktiviralNaziv" readonly
+                     class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum aktivacije</label>
+            <input type="datetime-local" name="DATUM_AKTIVACIJE" value="<%= card.DATUM_AKTIVACIJE_ISO || '' %>"
+                   class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+          </div>
+
+          <div class="sm:col-span-4">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Oseba za reverz (F2 osebje)</label>
+            <div class="flex gap-1.5">
+              <input type="text" name="OSEBA_ID_REVERZ" x-model="reverzId" x-ref="reverzInput"
+                     @keydown.f2.prevent="openF2('osebje', 'Iskanje osebe za reverz', 'reverz', 'reverzInput')"
+                     class="w-20 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" @click="openF2('osebje', 'Iskanje osebe za reverz', 'reverz', 'reverzInput')"
+                      class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+              <input type="text" x-model="reverzNaziv" readonly placeholder="Oseba za reverz..."
+                     class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Desno: Fotografija imetnika karte (SLIKA BLOB) -->
+      <div class="lg:col-span-3 flex flex-col items-center justify-between border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+        <div class="text-[11px] font-semibold text-slate-600 self-start mb-2">Fotografija (SLIKA)</div>
+        <div class="w-40 h-40 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden">
+          <template x-if="photoPreviewUrl">
+            <img :src="photoPreviewUrl" alt="Slika imetnika karte" class="w-full h-full object-cover" />
+          </template>
+          <template x-if="!photoPreviewUrl">
+            <span class="text-[11px] text-slate-400 text-center px-2">Brez fotografije</span>
+          </template>
+        </div>
+        <div class="w-full mt-3 space-y-1.5">
+          <input
+            type="file"
+            x-ref="photoFileInput"
+            accept="image/jpeg,image/png,image/bmp,image/webp"
+            @change="handlePhotoSelect($event)"
+            class="block w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+          />
+          <button
+            type="button"
+            x-show="photoPreviewUrl"
+            @click="removePhoto()"
+            class="w-full px-2.5 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold cursor-pointer"
+          >
+            Odstrani sliko
+          </button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <!-- Iskalna / filtrirna vrstica (pnlIskanje) -->
+  <form method="GET" action="/moduli/bazen" class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-end gap-3">
+    <div>
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta karte</label>
+      <select name="vrstaKarte" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+        <option value="0" <%= Number(filters.vrstaKarte || 0) === 0 ? 'selected' : '' %>>0 — Vse vrste</option>
+        <% vrstaKarteOptions.forEach(function(opt) { %>
+          <option value="<%= opt.value %>" <%= Number(filters.vrstaKarte) === Number(opt.value) ? 'selected' : '' %>>
+            <%= opt.value %> — <%= opt.label %>
+          </option>
+        <% }); %>
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aktivnost</label>
+      <select name="aktiven" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+        <option value="" <%= !filters.aktiven ? 'selected' : '' %>>Vse</option>
+        <% aktivenOptions.forEach(function(opt) { %>
+          <option value="<%= opt.value %>" <%= String(filters.aktiven) === String(opt.value) ? 'selected' : '' %>>
+            <%= opt.label %>
+          </option>
+        <% }); %>
+      </select>
+    </div>
+
+    <div class="flex-1 min-w-[240px]">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskanje (Karta ID, RFID, Ime, Priimek, Naslov, Ref., Nivo4)</label>
+      <input type="text" name="q" value="<%= filters.q || '' %>" placeholder="Vpišite iskalni niz..."
+             class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        Iskanje
+      </button>
+      <% if (filters.q || filters.aktiven || Number(filters.vrstaKarte || 0) > 0) { %>
+        <a href="/moduli/bazen" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs text-slate-700">
+          Počisti
+        </a>
+      <% } %>
+    </div>
+  </form>
+
+  <!-- Tabela bazenskih kart (grd1 — obvezno data-grid-filter="true") -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-2.5 py-2 text-left font-semibold w-36">Akcije</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Karta ID</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Vrsta</th>
+            <th class="px-2.5 py-2 text-left font-semibold">RFID</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Aktivnost</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Kor.</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Datum OD</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Datum DO</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Nivo4</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Naziv storitve</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Cena</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Plačilo</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Ime in priimek</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Št. kor.</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Reverz</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (!rows.length) { %>
+            <tr>
+              <td colspan="15" class="px-4 py-8 text-center text-slate-400">Ni najdenih bazenskih kart za izbrane pogoje.</td>
+            </tr>
+          <% } %>
+          <% rows.forEach(function(r) {
+            const isSelected = isEditing && Number(card.BKARTA_ID) === Number(r.BKARTA_ID);
+          %>
+            <tr class="<%= isSelected ? 'bg-blue-50' : 'hover:bg-blue-50/60' %> transition-colors">
+              <td class="px-2.5 py-1.5 whitespace-nowrap">
+                <div class="flex items-center gap-1">
+                  <a
+                    href="/moduli/bazen?editId=<%= r.BKARTA_ID %>&vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+                    class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold"
+                  >
+                    Uredi
+                  </a>
+                  <a
+                    href="/moduli/bazen/<%= r.BKARTA_ID %>/print"
+                    target="_blank"
+                    rel="noopener"
+                    class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[11px] font-semibold"
+                    title="Natisni karto / kupon s črtno kodo"
+                  >
+                    Tisk
+                  </a>
+                  <form
+                    method="POST"
+                    action="/moduli/bazen/delete"
+                    class="inline"
+                    data-confirm="Ali res želite izbrisati bazensko karto [<%= r.BKARTA_ID %>]?"
+                    data-confirm-title="Brisanje bazenske karte"
+                    data-confirm-danger="1"
+                    data-confirm-ok="Izbriši"
+                  >
+                    <input type="hidden" name="BKARTA_ID" value="<%= r.BKARTA_ID %>" />
+                    <input type="hidden" name="_filterVrstaKarte" value="<%= filters.vrstaKarte || 0 %>" />
+                    <input type="hidden" name="_filterAktiven" value="<%= filters.aktiven || '' %>" />
+                    <input type="hidden" name="_filterQ" value="<%= filters.q || '' %>" />
+                    <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
+                      Briši
+                    </button>
+                  </form>
+                </div>
+              </td>
+              <td class="px-2.5 py-1.5 text-right font-mono font-semibold text-slate-900">
+                <%= r.BKARTA_ID %>
+                <% if (Number(r.IMA_SLIKO) === 1) { %>
+                  <span title="Ima shranjeno fotografijo" class="text-[10px]">📷</span>
+                <% } %>
+              </td>
+              <td class="px-2.5 py-1.5 whitespace-nowrap">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium <%= Number(r.VRSTAKARTE) === 3 ? 'bg-indigo-100 text-indigo-800' : (Number(r.VRSTAKARTE) === 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700') %>">
+                  <%= r.VRSTA_KARTE_LABEL %>
+                </span>
+              </td>
+              <td class="px-2.5 py-1.5 font-mono text-slate-700"><%= r.RFID || '' %></td>
+              <td class="px-2.5 py-1.5 whitespace-nowrap">
+                <span class="px-1.5 py-0.5 rounded text-[11px] font-medium <%= Number(r.AKTIVEN) === 1 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' %>">
+                  <%= r.AKTIVEN_LABEL %>
+                </span>
+              </td>
+              <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= r.KORISCENO ?? '' %></td>
+              <td class="px-2.5 py-1.5 whitespace-nowrap font-mono"><%= r.DATUM_OD_SLO || '' %></td>
+              <td class="px-2.5 py-1.5 whitespace-nowrap font-mono"><%= r.DATUM_DO_SLO || '' %></td>
+              <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= r.NIVO4_ID ?? '' %></td>
+              <td class="px-2.5 py-1.5 max-w-[200px] truncate" title="<%= r.NIVO4_NAZIV || '' %>"><%= r.NIVO4_NAZIV || '' %></td>
+              <td class="px-2.5 py-1.5 text-right font-mono font-semibold text-slate-900">
+                <%= r.CENA !== null && r.CENA !== undefined ? Number(r.CENA).toFixed(2) : '0.00' %>
+              </td>
+              <td class="px-2.5 py-1.5 whitespace-nowrap text-slate-600">
+                <%= r.PLACILO_ID ? ('[' + r.PLACILO_ID + '] ' + (r.PLACILO_NAZIV || '')) : '' %>
+              </td>
+              <td class="px-2.5 py-1.5 font-medium text-slate-800">
+                <%= [r.IME, r.PRIIMEK].filter(Boolean).join(' ') %>
+              </td>
+              <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= r.STKORISCENJ ?? '' %></td>
+              <td class="px-2.5 py-1.5 whitespace-nowrap text-slate-600">
+                <%= Number(r.OSEBA_ID_REVERZ) > 0 ? ('[' + r.OSEBA_ID_REVERZ + '] ' + (r.REVERZ_NAZIV || '')) : '' %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

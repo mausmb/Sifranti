@@ -1,0 +1,370 @@
+<%
+  const escJs = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n');
+%>
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    fileName: '<%= escJs(form.fileName || '') %>',
+    fileBase64: '<%= escJs(form.fileBase64 || '') %>',
+    showCsvEditor: <%= diff ? 'false' : 'true' %>,
+
+    handleCsvFile(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      this.fileName = file.name;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const buffer = e.target.result;
+        if (!(buffer instanceof ArrayBuffer)) return;
+
+        // Pretvorba surovih bajtov v base64 za strežniški Windows-1250 / UTF-8 dekoder
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        this.fileBase64 = window.btoa(binary);
+
+        // Lokalni predogled v tekstovnem polju (UTF-8 s fallbackom na Windows-1250 za č, š, ž)
+        let previewText = '';
+        try {
+          previewText = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        } catch (_) {
+          try {
+            previewText = new TextDecoder('windows-1250').decode(bytes);
+          } catch (_2) {
+            previewText = '';
+          }
+        }
+        if (this.$refs.csvTextarea && previewText) {
+          this.$refs.csvTextarea.value = previewText.replace(/^\uFEFF/, '');
+        }
+        if (window.RosDirtyGuard && typeof window.RosDirtyGuard.markDirty === 'function') {
+          window.RosDirtyGuard.markDirty();
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    },
+
+    onManualTextInput() {
+      // Če uporabnik ročno ureja besedilo, naj strežnik uporabi urejeno besedilo
+      this.fileBase64 = '';
+    }
+  }"
+>
+  <!-- Glava modula -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/sifranti/osebje" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ← Šifrant Osebje
+      </a>
+      <a href="/moduli/kadris-uvoz" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Počisti / Nov uvoz
+      </a>
+      <% if (diff) { %>
+        <button
+          type="button"
+          @click="showCsvEditor = !showCsvEditor"
+          class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+        >
+          <span x-text="showCsvEditor ? 'Skrij vnos CSV' : 'Prikaži / uredi CSV vsebino'"></span>
+        </button>
+      <% } %>
+    </div>
+
+    <div class="text-xs text-slate-500 font-medium">
+      Zapisov v DBRECEPC.OSEBJE: <span class="font-bold text-slate-800"><%= osebjeCount %></span>
+      <% if (!canEdit) { %>
+        <span class="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">Samo vpogled / izvoz</span>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (!canEdit) { %>
+    <div class="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+      Za zapis sprememb v šifrant OSEBJE potrebujete skrbniške pravice (XXL / Admin) ali pravico urejanja šifranta Osebje. Predogled primerjave in izvoz ROS → 4. Pot sta na voljo.
+    </div>
+  <% } %>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Obrazec za nalaganje / lepljenje CSV in pogoje razčlenjevanja (FormUvoz4pot DelPanel) -->
+  <form
+    x-show="showCsvEditor"
+    method="POST"
+    action="/moduli/kadris-uvoz/preview"
+    class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4"
+  >
+    <input type="hidden" name="fileName" :value="fileName" />
+    <input type="hidden" name="fileBase64" :value="fileBase64" />
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+      <div>
+        <h2 class="text-xs font-bold text-slate-800 uppercase tracking-wide">1. Izbira datoteke 4. Pot / Kadris in pogoji razčlenjevanja</h2>
+        <p class="text-[11px] text-slate-500">Samodejno prepozna Windows-1250 (EE8MSWIN1250) in UTF-8 ter ohrani slovenske šumnike (č, š, ž).</p>
+      </div>
+      <template x-if="fileName">
+        <span class="px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-mono" x-text="'Datoteka: ' + fileName"></span>
+      </template>
+    </div>
+
+    <!-- Pogoji: Ločilo, Kodna tabela, Naslovna vrstica, Prepis podatkov -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">CSV / TXT datoteka (4. Pot / Kadris)</label>
+        <input
+          type="file"
+          accept=".csv,.txt,.dat,*/*"
+          @change="handleCsvFile($event)"
+          class="block w-full text-xs text-slate-700 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+        />
+      </div>
+
+      <div class="md:col-span-3">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ločilo (Separator)</label>
+        <select name="separator" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <% separatorOptions.forEach(function(opt) { %>
+            <option value="<%= opt.code %>" <%= form.separator === opt.code ? 'selected' : '' %>>
+              <%= opt.label %>
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kodna tabela</label>
+        <select name="encoding" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <option value="auto" <%= form.encoding === 'auto' ? 'selected' : '' %>>Samodejno (CP1250 / UTF-8)</option>
+          <option value="cp1250" <%= form.encoding === 'cp1250' ? 'selected' : '' %>>Windows-1250 (EE8MSWIN1250)</option>
+          <option value="utf8" <%= form.encoding === 'utf8' ? 'selected' : '' %>>UTF-8</option>
+        </select>
+      </div>
+
+      <div class="md:col-span-3 flex flex-col gap-1.5 pb-0.5">
+        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <input type="checkbox" name="hasHeader" value="1" <%= form.hasHeader ? 'checked' : '' %> class="rounded border-slate-300 text-blue-600" />
+          <span>Naslovna vrstica v datoteki</span>
+        </label>
+        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <input type="checkbox" name="prepisi" value="1" <%= form.prepisi ? 'checked' : '' %> class="rounded border-slate-300 text-blue-600" />
+          <span>Prepis podatkov / dodajanje novih</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Tekstovno polje za neposredno lepljenje ali pregled CSV vsebine -->
+    <div>
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">
+        CSV vsebina (pričakovani stolpci: <span class="font-mono">MS;ID16ROS;PRIIMEK;IME;DAVCNA;AKTIVNOST</span>)
+      </label>
+      <textarea
+        name="csvText"
+        x-ref="csvTextarea"
+        @input="onManualTextInput()"
+        rows="7"
+        placeholder="MS;ID16ROS;PRIIMEK;IME;DAVCNA;AKTIVNOST&#10;10025;0004581290;Černe;Janez;12345678;DA"
+        class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono bg-slate-50/50 focus:bg-white"
+      ><%= form.csvText || '' %></textarea>
+    </div>
+
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm cursor-pointer">
+        🔍 Pripravi predogled in primerjavo (Diff)
+      </button>
+    </div>
+  </form>
+
+  <!-- Sekcija 2: Povzetek primerjave, gumbi za izvedbo sinhronizacije in filtrirna tabela (GroupBox3 + grdIzbor/grdPrenos) -->
+  <% if (diff) { %>
+    <!-- Kartice s povzetkom -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 p-3">
+        <div class="text-[10px] font-semibold uppercase text-slate-500">Vrstic v CSV</div>
+        <div class="text-lg font-extrabold text-slate-900 font-mono"><%= diff.summary.total %></div>
+      </div>
+      <div class="bg-white rounded-xl border border-emerald-200 p-3">
+        <div class="text-[10px] font-semibold uppercase text-emerald-700">Najdeni po MS</div>
+        <div class="text-lg font-extrabold text-emerald-800 font-mono"><%= diff.summary.matched %></div>
+      </div>
+      <div class="bg-white rounded-xl border border-blue-200 p-3">
+        <div class="text-[10px] font-semibold uppercase text-blue-700">Spremembe kartic</div>
+        <div class="text-lg font-extrabold text-blue-800 font-mono"><%= diff.summary.cardChanges %></div>
+      </div>
+      <div class="bg-white rounded-xl border <%= diff.summary.collisions > 0 ? 'border-rose-300 bg-rose-50/60' : 'border-slate-200' %> p-3">
+        <div class="text-[10px] font-semibold uppercase <%= diff.summary.collisions > 0 ? 'text-rose-700' : 'text-slate-500' %>">Kolizije kartic</div>
+        <div class="text-lg font-extrabold <%= diff.summary.collisions > 0 ? 'text-rose-800' : 'text-slate-800' %> font-mono"><%= diff.summary.collisions %></div>
+      </div>
+      <div class="bg-white rounded-xl border border-amber-200 p-3">
+        <div class="text-[10px] font-semibold uppercase text-amber-700">Akt. + davčna</div>
+        <div class="text-lg font-extrabold text-amber-800 font-mono"><%= diff.summary.activityTaxChanges %></div>
+      </div>
+      <div class="bg-white rounded-xl border border-indigo-200 p-3">
+        <div class="text-[10px] font-semibold uppercase text-indigo-700">Novi v OSEBJE</div>
+        <div class="text-lg font-extrabold text-indigo-800 font-mono"><%= diff.summary.toInsert %></div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3">
+        <div class="text-[10px] font-semibold uppercase text-slate-600">ROS → 4. Pot</div>
+        <div class="text-lg font-extrabold text-slate-900 font-mono"><%= diff.summary.rosTo4PotChanges %></div>
+      </div>
+    </div>
+
+    <!-- Akcije izvedbe (GroupBox3: 4Pot -> Ros, Aktivnost + davčna, Ros -> 4 Pot) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide">2. Izvedba sinhronizacije (DBRECEPC.OSEBJE)</h3>
+        <p class="text-[11px] text-slate-500">
+          Prepis / dodajanje novih oseb: <strong><%= form.prepisi ? 'VKLOPLJENO' : 'IZKLOPLJENO' %></strong>
+          <% if (diff.summary.collisions > 0) { %>
+            · <span class="text-rose-700 font-semibold">Zaznanih <%= diff.summary.collisions %> kolizij kartic (ob prenosu 4. Pot → ROS se podvojena KARTICA_ID na starem imetniku sprosti na NULL).</span>
+          <% } %>
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <% if (canEdit) { %>
+          <!-- Akcija 1: 4Pot -> ROS (btnPrenosClick) -->
+          <form
+            method="POST"
+            action="/moduli/kadris-uvoz/apply"
+            data-dirty-guard="true"
+            data-confirm="Ali res želite prenesti številke kartic iz 4. Pot v ROS (4. Pot -> ROS)? Ob koliziji bo kartica pri predhodnem imetniku sproščena (KARTICA_ID = NULL)."
+            data-confirm-title="Prenos kartic: 4. Pot -> ROS"
+            data-confirm-ok="Izvedi prenos kartic"
+            class="inline"
+          >
+            <input type="hidden" name="mode" value="4pot_to_ros" />
+            <input type="hidden" name="separator" value="<%= form.separator %>" />
+            <% if (form.hasHeader) { %><input type="hidden" name="hasHeader" value="1" /><% } %>
+            <% if (form.prepisi) { %><input type="hidden" name="prepisi" value="1" /><% } %>
+            <input type="hidden" name="encoding" value="utf8" />
+            <input type="hidden" name="csvText" value="<%= form.csvText %>" />
+            <button
+              type="submit"
+              class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
+            >
+              4. Pot → ROS (Kartice: <%= diff.summary.cardChanges %>)
+            </button>
+          </form>
+
+          <!-- Akcija 2: Aktivnost + davčna (btnVuporabiClick) -->
+          <form
+            method="POST"
+            action="/moduli/kadris-uvoz/apply"
+            data-dirty-guard="true"
+            data-confirm="Ali res želite posodobiti aktivnost (#4P za neaktivne) in davčne številke v šifrantu OSEBJE<%= form.prepisi ? ' ter dodati nove osebe' : '' %>?"
+            data-confirm-title="Sinhronizacija: Aktivnost + davčna"
+            data-confirm-ok="Posodobi OSEBJE"
+            class="inline"
+          >
+            <input type="hidden" name="mode" value="aktivnost_davcna" />
+            <input type="hidden" name="separator" value="<%= form.separator %>" />
+            <% if (form.hasHeader) { %><input type="hidden" name="hasHeader" value="1" /><% } %>
+            <% if (form.prepisi) { %><input type="hidden" name="prepisi" value="1" /><% } %>
+            <input type="hidden" name="encoding" value="utf8" />
+            <input type="hidden" name="csvText" value="<%= form.csvText %>" />
+            <button
+              type="submit"
+              class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
+            >
+              Aktivnost + davčna (<%= diff.summary.activityTaxChanges + diff.summary.toInsert %>)
+            </button>
+          </form>
+        <% } %>
+
+        <!-- Akcija 3: ROS -> 4. Pot (CP1250 CSV prenos) -->
+        <form method="POST" action="/moduli/kadris-uvoz/export-4pot" class="inline">
+          <input type="hidden" name="separator" value="<%= form.separator %>" />
+          <% if (form.hasHeader) { %><input type="hidden" name="hasHeader" value="1" /><% } %>
+          <% if (form.prepisi) { %><input type="hidden" name="prepisi" value="1" /><% } %>
+          <input type="hidden" name="encoding" value="utf8" />
+          <input type="hidden" name="csvText" value="<%= form.csvText %>" />
+          <button
+            type="submit"
+            class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-sm cursor-pointer"
+          >
+            ⬇ ROS → 4. Pot (CP1250 CSV)
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Filtrirna tabela primerjave (obvezno data-grid-filter="true") -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wide">Primerjalna tabela CSV ↔ DBRECEPC.OSEBJE</h3>
+        <span class="text-[11px] text-slate-500">Uporabite vrstične filtre v glavi tabele za filtriranje po statusu, kolizijah ali matični številki.</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-2.5 py-2 text-right font-semibold">#</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Status</th>
+              <th class="px-2.5 py-2 text-left font-semibold">MS (Matična)</th>
+              <th class="px-2.5 py-2 text-left font-semibold">CSV Naziv</th>
+              <th class="px-2.5 py-2 text-right font-semibold">ROS Oseba ID</th>
+              <th class="px-2.5 py-2 text-left font-semibold">ROS Naziv</th>
+              <th class="px-2.5 py-2 text-left font-semibold">CSV ID16ROS</th>
+              <th class="px-2.5 py-2 text-left font-semibold">ROS Kartica ID</th>
+              <th class="px-2.5 py-2 text-left font-semibold">CSV Davčna</th>
+              <th class="px-2.5 py-2 text-left font-semibold">ROS Davčna</th>
+              <th class="px-2.5 py-2 text-left font-semibold">CSV Akt.</th>
+              <th class="px-2.5 py-2 text-left font-semibold">ROS V uporabi</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Predvidene spremembe / Kolizije</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!diff.rows.length) { %>
+              <tr>
+                <td colspan="13" class="px-4 py-8 text-center text-slate-400">CSV datoteka ne vsebuje podatkovnih vrstic.</td>
+              </tr>
+            <% } %>
+            <% diff.rows.forEach(function(r) {
+              let badgeClass = 'bg-slate-100 text-slate-700';
+              if (r.status === 'KOLIZIJA') badgeClass = 'bg-rose-100 text-rose-800 font-bold';
+              else if (r.status === 'SPREMEMBA') badgeClass = 'bg-amber-100 text-amber-900 font-semibold';
+              else if (r.status === 'NOVO') badgeClass = 'bg-indigo-100 text-indigo-800 font-semibold';
+              else if (r.status === 'UJEMANJE') badgeClass = 'bg-emerald-100 text-emerald-800';
+              else if (r.status === 'NEVELJAVNO') badgeClass = 'bg-rose-50 text-rose-700';
+            %>
+              <tr class="<%= r.hasCollision ? 'bg-rose-50/40' : 'hover:bg-blue-50/50' %> transition-colors">
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-500"><%= r.rowNumber %></td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-full text-[11px] <%= badgeClass %>"><%= r.statusLabel %></span>
+                </td>
+                <td class="px-2.5 py-1.5 font-mono font-semibold text-slate-900"><%= r.ms || '—' %></td>
+                <td class="px-2.5 py-1.5 text-slate-800"><%= r.csvNaziv || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= r.osebaId ?? '—' %></td>
+                <td class="px-2.5 py-1.5 font-medium text-slate-900"><%= r.dbNaziv || '—' %></td>
+                <td class="px-2.5 py-1.5 font-mono <%= r.willUpdateCard ? 'font-bold text-blue-700' : 'text-slate-700' %>"><%= r.id16ros || '—' %></td>
+                <td class="px-2.5 py-1.5 font-mono text-slate-600"><%= r.dbKarticaId || '—' %></td>
+                <td class="px-2.5 py-1.5 font-mono text-slate-700"><%= r.davcna || '—' %></td>
+                <td class="px-2.5 py-1.5 font-mono text-slate-600"><%= r.dbDavcna || '—' %></td>
+                <td class="px-2.5 py-1.5 font-mono <%= r.isInactive ? 'text-rose-700 font-bold' : 'text-emerald-700' %>"><%= r.aktivnost || '—' %></td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">
+                  <% if (r.dbVUporabi === null) { %>
+                    <span class="text-slate-400">—</span>
+                  <% } else if (Number(r.dbVUporabi) === 2) { %>
+                    <span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 text-[11px]">2 — Neaktiven</span>
+                  <% } else { %>
+                    <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px]">1 — Aktiven</span>
+                  <% } %>
+                </td>
+                <td class="px-2.5 py-1.5 text-[11px] <%= r.hasCollision ? 'text-rose-800 font-semibold' : 'text-slate-600' %>">
+                  <%= (r.changeSummary || []).join(' · ') %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
+</div>

@@ -23,10 +23,10 @@ const {
 } = require('../src/modules/ceniki/cenikiService');
 const { createApp } = require('../src/app');
 
-test('1. Centralni katalog šifrantov vsebuje vseh 5 kategorij in vse znane tabele (NIVO4, PARTNER, FAKTSKUPINE, CRMRAZRED, ...)', () => {
+test('1. Centralni katalog šifrantov vsebuje vseh 10 kategorij in vse znane tabele (NIVO4, PARTNER, FAKTSKUPINE, CRMRAZRED, MOBILE, LOJALNOST, LIKVIDACIJA, DN, BONI)', () => {
   initSifrantiConfig();
-  assert.equal(SIFRANTI_CATEGORIES.length, 5);
-  assert.ok(ALL_SIFRANTI_DEFINITIONS.length >= 40, `Pričakovanih >= 40 šifrantov, najdenih ${ALL_SIFRANTI_DEFINITIONS.length}`);
+  assert.equal(SIFRANTI_CATEGORIES.length, 10);
+  assert.ok(ALL_SIFRANTI_DEFINITIONS.length >= 55, `Pričakovanih >= 55 šifrantov, najdenih ${ALL_SIFRANTI_DEFINITIONS.length}`);
 
   const nivo4 = ALL_SIFRANTI_DEFINITIONS.find((d) => d.slug === 'nivo4');
   assert.ok(nivo4, 'NIVO4 mora biti v katalogu');

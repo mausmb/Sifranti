@@ -27,7 +27,17 @@ function initSifrantiConfig() {
     defaultObratId: 1,
     defaultIniCatalog: SIFRANTI_INI_CATALOG,
     paramsMapper: mapSifrantiParams,
-    allowedSequences: ['SEQ_SIFRANTIINI_ID', 'KRONOLOG_AI']
+    allowedSequences: [
+      'SEQ_SIFRANTIINI_ID',
+      'KRONOLOG_AI',
+      'NAROCVR_AI',
+      'DN_AI',
+      'DNVR_AI',
+      'VZOREC_AI',
+      'BESEDILA_AI',
+      'BON_AI',
+      'OSEBA_ID'
+    ]
   });
 
   return paths;

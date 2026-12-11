@@ -1,0 +1,385 @@
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    tab: '<%= activeTab || "saldo" %>',
+    datumOd: '<%= filters.datumOd || "" %>',
+    datumDo: '<%= filters.datumDo || "" %>',
+    procent: '<%= filters.procent || "90" %>',
+
+    get computedFaktor() {
+      const p = parseFloat(String(this.procent || '0').replace(',', '.'));
+      if (!Number.isFinite(p) || p <= 0) return '0.0000';
+      return (p / 100).toFixed(4);
+    },
+
+    get exportHref() {
+      const qs = new URLSearchParams({
+        tab: this.tab,
+        datumOd: this.datumOd,
+        datumDo: this.datumDo,
+        procent: this.procent
+      });
+      return '/moduli/boni-slabitev/export.csv?' + qs.toString();
+    }
+  }"
+>
+  <!-- Glavna orodna vrstica + hitri skok na šifrant bonov -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/sifranti/boni"
+         class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm">
+        🎁 Pregled in vnos bonov
+      </a>
+
+      <a :href="exportHref"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Izvoz CSV (aktivni zavihek)
+      </a>
+    </div>
+
+    <div class="text-xs text-slate-500 font-medium">
+      Baza: <span class="font-mono font-bold text-slate-800">DBRECEPC.BONI</span>
+      (Status = <span class="font-mono font-bold text-emerald-700">'I'</span>)
+      <% if (lastSDatumSlo) { %>
+        · Zadnja slabitev v bazi: <span class="font-mono font-bold text-slate-800"><%= lastSDatumSlo %></span>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Parametri obdobja in faktorja + gumba za osvežitev / simulacijo / izvedbo slabitve -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <!-- Obrazec za osvežitev analitike -->
+      <form method="GET" action="/moduli/boni-slabitev" class="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="tab" :value="tab === 'simulacija' ? 'saldo' : tab" />
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Obdobje izdaje bonov Od *</label>
+          <input type="date" name="datumOd" x-model="datumOd" required
+                 class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white font-mono" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Obdobje izdaje bonov Do *</label>
+          <input type="date" name="datumDo" x-model="datumDo" required
+                 class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white font-mono" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Procent (%) *</label>
+          <div class="flex items-center gap-1.5">
+            <input type="text" name="procent" x-model="procent" required
+                   class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold bg-amber-50/50" />
+            <span class="text-[11px] text-slate-500 font-mono whitespace-nowrap">
+              (faktor: <strong class="text-slate-800" x-text="computedFaktor"></strong>)
+            </span>
+          </div>
+        </div>
+        <button type="submit"
+                class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+          ↻ Preračunaj stanje
+        </button>
+      </form>
+
+      <!-- Akcijska obrazca: Simulacija in Izvedi slabitev -->
+      <div class="flex flex-wrap items-center gap-2">
+        <form method="POST" action="/moduli/boni-slabitev/simulacija" class="inline">
+          <input type="hidden" name="datumOd" :value="datumOd" />
+          <input type="hidden" name="datumDo" :value="datumDo" />
+          <input type="hidden" name="procent" :value="procent" />
+          <button type="submit"
+                  class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+            🧪 Simulacija slabitve
+          </button>
+        </form>
+
+        <form method="POST"
+              action="/moduli/boni-slabitev/izvedi"
+              data-dirty-guard="true"
+              data-confirm="Ali res želite izvesti knjiženje slabitve nad vsemi še neobdelanimi izdanimi boni (SDATUM IS NULL, STATUS = 'I') v izbranem obdobju?"
+              data-confirm-title="Potrditev izvedbe slabitve bonov"
+              data-confirm-danger="1"
+              data-confirm-ok="Izvedi slabitev"
+              class="inline">
+          <input type="hidden" name="datumOd" :value="datumOd" />
+          <input type="hidden" name="datumDo" :value="datumDo" />
+          <input type="hidden" name="procent" :value="procent" />
+          <button type="submit"
+                  class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+            ⚡ Izvedi slabitev
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Povzetek v karticah -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+      <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+        <div class="text-[11px] font-semibold text-slate-500">Odprti saldo v obdobju (<%= saldo.stBonov %> bonov)</div>
+        <div class="text-base font-extrabold font-mono text-slate-900 mt-0.5"><%= saldo.saldo.toFixed(2) %> €</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">
+          Po faktorju (<%= filters.faktor %>): <span class="font-mono font-semibold text-slate-800"><%= saldo.saldoFaktor.toFixed(2) %> €</span>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-lg bg-amber-50/70 border border-amber-200">
+        <div class="text-[11px] font-semibold text-amber-800">Še neobdelani boni (SDATUM IS NULL)</div>
+        <div class="text-base font-extrabold font-mono text-amber-950 mt-0.5"><%= saldo.stNeobdelanih %> bonov</div>
+        <div class="text-[11px] text-amber-800 mt-0.5">
+          Saldo za slabitev: <span class="font-mono font-semibold"><%= saldo.saldoNeobdelanih.toFixed(2) %> €</span>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200">
+        <div class="text-[11px] font-semibold text-emerald-800">Že obdelani boni (<%= stanje.stObdelanih %> bonov)</div>
+        <div class="text-base font-extrabold font-mono text-emerald-950 mt-0.5"><%= stanje.ssaldo.toFixed(2) %> €</div>
+        <div class="text-[11px] text-emerald-800 mt-0.5">
+          Trenutni odprti saldo: <span class="font-mono font-semibold"><%= stanje.saldoOriginal.toFixed(2) %> €</span>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-lg bg-indigo-50/70 border border-indigo-200">
+        <div class="text-[11px] font-semibold text-indigo-800">Razlika slabitve (celotni saldo)</div>
+        <div class="text-base font-extrabold font-mono text-indigo-950 mt-0.5"><%= saldo.razlika.toFixed(2) %> €</div>
+        <div class="text-[11px] text-indigo-800 mt-0.5">
+          Zgodovina izvedb v obdobju: <span class="font-mono font-semibold"><%= zgodovina.length %></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Zavihki 4 analitičnih pogledov (FormSlabitve.pas: Saldo, Obdelani, Zgodovina, Simulacija) -->
+  <div class="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2">
+    <button type="button" @click="tab = 'saldo'"
+            :class="tab === 'saldo' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+            class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer">
+      1. Saldo (od..do)
+    </button>
+    <button type="button" @click="tab = 'stanje'"
+            :class="tab === 'stanje' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+            class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer">
+      2. Obdelani / Stanje
+    </button>
+    <button type="button" @click="tab = 'zgodovina'"
+            :class="tab === 'zgodovina' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+            class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer">
+      3. Zgodovina (<%= zgodovina.length %>)
+    </button>
+    <button type="button" @click="tab = 'simulacija'"
+            :class="tab === 'simulacija' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+            class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer">
+      4. Simulacija in revizijski izpis
+    </button>
+  </div>
+
+  <!-- ZAVIHEK 1: SALDO (sqlBoniSaldo) -->
+  <div x-show="tab === 'saldo'" x-cloak class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+        1. Saldo odprtih bonov v obdobju (<%= filters.datumOdSlo || filters.datumOd %> – <%= filters.datumDoSlo || filters.datumDo %>)
+      </h2>
+      <span class="text-[11px] text-slate-500 font-mono">STATUS = 'I' AND (ZNESEK - ZNESEK_KORISCEN) &lt;&gt; 0</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold">Sklop bonov</th>
+            <th class="px-3 py-2 text-right font-semibold">Št. bonov</th>
+            <th class="px-3 py-2 text-right font-semibold">Faktor</th>
+            <th class="px-3 py-2 text-right font-semibold">Saldo (ZNESEK - KORIŠČENO)</th>
+            <th class="px-3 py-2 text-right font-semibold">Saldo * Faktor</th>
+            <th class="px-3 py-2 text-right font-semibold">Razlika (učinek slabitve)</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr class="hover:bg-blue-50/60">
+            <td class="px-3 py-2 font-semibold text-slate-900">Vsi odprti izdani boni v obdobju (sqlBoniSaldo)</td>
+            <td class="px-3 py-2 text-right font-mono font-semibold"><%= saldo.stBonov %></td>
+            <td class="px-3 py-2 text-right font-mono"><%= filters.faktor %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-slate-900"><%= saldo.saldo.toFixed(2) %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-blue-700"><%= saldo.saldoFaktor.toFixed(2) %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-rose-700"><%= saldo.razlika.toFixed(2) %></td>
+          </tr>
+          <tr class="hover:bg-amber-50/60 bg-amber-50/20">
+            <td class="px-3 py-2 font-semibold text-amber-950">Od tega še neobdelani boni (SDATUM IS NULL — kandidati za »Izvedi slabitev«)</td>
+            <td class="px-3 py-2 text-right font-mono font-semibold text-amber-900"><%= saldo.stNeobdelanih %></td>
+            <td class="px-3 py-2 text-right font-mono"><%= filters.faktor %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-amber-950"><%= saldo.saldoNeobdelanih.toFixed(2) %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-amber-900"><%= saldo.saldoNeobdelanihFaktor.toFixed(2) %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-rose-700"><%= saldo.razlikaNeobdelanih.toFixed(2) %></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ZAVIHEK 2: OBDELANI / STANJE (btnStanjeClick) -->
+  <div x-show="tab === 'stanje'" x-cloak class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+        2. Obdelani boni — Stanje izvedenih slabitev (<%= filters.datumOdSlo || filters.datumOd %> – <%= filters.datumDoSlo || filters.datumDo %>)
+      </h2>
+      <span class="text-[11px] text-slate-500 font-mono">SDATUM IS NOT NULL AND STATUS = 'I'</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold">Opis</th>
+            <th class="px-3 py-2 text-right font-semibold">Št. obdelanih bonov</th>
+            <th class="px-3 py-2 text-right font-semibold">Oslabljeni saldo — SUM(SSALDO)</th>
+            <th class="px-3 py-2 text-right font-semibold">Trenutni odprti saldo — SUM(ZNESEK - KORIŠČENO)</th>
+            <th class="px-3 py-2 text-right font-semibold">Razlika (Odprti saldo - SSALDO)</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr class="hover:bg-blue-50/60">
+            <td class="px-3 py-2 font-semibold text-slate-900">Obdelane slabitve v izbranem obdobju</td>
+            <td class="px-3 py-2 text-right font-mono font-bold"><%= stanje.stObdelanih %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700"><%= stanje.ssaldo.toFixed(2) %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-slate-900"><%= stanje.saldoOriginal.toFixed(2) %></td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-slate-700"><%= stanje.razlikaObdelanih.toFixed(2) %></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ZAVIHEK 3: ZGODOVINA (btnZGClick) -->
+  <div x-show="tab === 'zgodovina'" x-cloak class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+        3. Zgodovina datumov in faktorjev slabitev v obdobju
+      </h2>
+      <span class="text-[11px] text-slate-500">Združeno po SDATUM in SPROCENT</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold">Datum slabitve (SDATUM)</th>
+            <th class="px-3 py-2 text-right font-semibold">Faktor (SPROCENT)</th>
+            <th class="px-3 py-2 text-right font-semibold">Procent (%)</th>
+            <th class="px-3 py-2 text-left font-semibold">Čas izvedbe (SDATUMTIME)</th>
+            <th class="px-3 py-2 text-right font-semibold">Št. bonov</th>
+            <th class="px-3 py-2 text-right font-semibold">Trenutni saldo</th>
+            <th class="px-3 py-2 text-right font-semibold">Oslabljeni saldo (SSALDO)</th>
+            <th class="px-3 py-2 text-right font-semibold">Razlika</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (!zgodovina.length) { %>
+            <tr>
+              <td colspan="8" class="px-4 py-8 text-center text-slate-400">
+                V izbranem obdobju še ni zabeleženih izvedenih slabitev (SDATUM IS NOT NULL).
+              </td>
+            </tr>
+          <% } %>
+          <% zgodovina.forEach(function(z) { %>
+            <tr class="hover:bg-blue-50/60">
+              <td class="px-3 py-2 font-mono font-bold text-slate-900"><%= z.SDATUM_SLO %></td>
+              <td class="px-3 py-2 text-right font-mono"><%= z.SPROCENT !== null ? z.SPROCENT : '—' %></td>
+              <td class="px-3 py-2 text-right font-mono text-slate-600"><%= z.SPROCENT_PCT !== null ? (z.SPROCENT_PCT.toFixed(2) + ' %') : '—' %></td>
+              <td class="px-3 py-2 font-mono text-slate-500"><%= z.SDATUMTIME_SLO || '—' %></td>
+              <td class="px-3 py-2 text-right font-mono font-semibold"><%= z.ST_BONOV %></td>
+              <td class="px-3 py-2 text-right font-mono text-slate-900"><%= z.SALDO_ORIGINAL.toFixed(2) %></td>
+              <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700"><%= z.SSALDO.toFixed(2) %></td>
+              <td class="px-3 py-2 text-right font-mono text-slate-700"><%= z.RAZLIKA.toFixed(2) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ZAVIHEK 4: SIMULACIJA (btnSimulacijaClick + tblSim + Memo1) -->
+  <div x-show="tab === 'simulacija'" x-cloak class="space-y-4">
+    <% if (!simulation) { %>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 text-center space-y-3">
+        <p class="text-xs text-slate-600">
+          Za izračun primerjalne simulacije med predhodno in novo slabitvijo ter zapis revizijske sledi v kronologijo kliknite gumb <strong>»🧪 Simulacija slabitve«</strong>.
+        </p>
+        <form method="POST" action="/moduli/boni-slabitev/simulacija" class="inline-block">
+          <input type="hidden" name="datumOd" :value="datumOd" />
+          <input type="hidden" name="datumDo" :value="datumDo" />
+          <input type="hidden" name="procent" :value="procent" />
+          <button type="submit"
+                  class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+            🧪 Zaženi simulacijo za izbrano obdobje
+          </button>
+        </form>
+      </div>
+    <% } else { %>
+      <% if (simulation.warnings && simulation.warnings.length) { %>
+        <div class="px-4 py-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs space-y-1">
+          <% simulation.warnings.forEach(function(w) { %>
+            <div class="font-semibold">⚠️ <%= w %></div>
+          <% }); %>
+        </div>
+      <% } %>
+
+      <!-- Tabela tblSim (DBGrid2 iz FormSlabitve.dfm) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between">
+          <h2 class="text-xs font-bold text-indigo-950 uppercase tracking-wide">
+            4. Rezultat simulacije slabitve (primerjava starega in novega stanja)
+          </h2>
+          <span class="text-[11px] text-indigo-800 font-mono">Zajetih bonov: <%= simulation.stBonov %></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+            <thead class="bg-slate-800 text-white">
+              <tr>
+                <th class="px-3 py-2 text-left font-semibold">Datum sim.</th>
+                <th class="px-3 py-2 text-right font-semibold">Faktor</th>
+                <th class="px-3 py-2 text-right font-semibold">Saldo prej</th>
+                <th class="px-3 py-2 text-right font-semibold">SZnesek (Slabitev prej)</th>
+                <th class="px-3 py-2 text-right font-semibold">Saldo novi</th>
+                <th class="px-3 py-2 text-right font-semibold">SaldoFaktor novi</th>
+                <th class="px-3 py-2 text-right font-semibold">Razlika (Prej - NoviFaktor)</th>
+                <th class="px-3 py-2 text-right font-semibold">Nova osnova za davek</th>
+                <th class="px-3 py-2 text-left font-semibold">SDatum / SProcent</th>
+                <th class="px-3 py-2 text-left font-semibold">SDatumIzvedbe</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr class="hover:bg-indigo-50/50">
+                <td class="px-3 py-2 font-mono"><%= simulation.datumSimulacijeSlo %></td>
+                <td class="px-3 py-2 text-right font-mono font-semibold"><%= simulation.faktor %></td>
+                <td class="px-3 py-2 text-right font-mono"><%= simulation.saldoprej.toFixed(2) %></td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-slate-900"><%= simulation.slabitevprej.toFixed(2) %></td>
+                <td class="px-3 py-2 text-right font-mono font-semibold text-slate-900"><%= simulation.saldonovi.toFixed(2) %></td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-indigo-700"><%= simulation.saldofaktornovi.toFixed(2) %></td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-amber-800"><%= simulation.simNoviStari.toFixed(2) %></td>
+                <td class="px-3 py-2 text-right font-mono font-extrabold <%= simulation.razlikaOsnovaZaDavek < 0 ? 'text-rose-700' : 'text-emerald-700' %>">
+                  <%= simulation.razlikaOsnovaZaDavek.toFixed(2) %>
+                </td>
+                <td class="px-3 py-2 font-mono whitespace-nowrap">
+                  <%= simulation.sDatumSlo || '—' %>
+                  <% if (simulation.sProcent !== null) { %>
+                    <span class="text-slate-500">(<%= simulation.sProcent %>)</span>
+                  <% } %>
+                </td>
+                <td class="px-3 py-2 font-mono text-slate-500 whitespace-nowrap"><%= simulation.sDatumIzvedbeSlo || '—' %></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Revizijski tekstovni izpis (Memo1 iz FormSlabitve.pas) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide">Revizijski obračunski izpis simulacije (Memo)</h3>
+          <span class="text-[11px] text-emerald-700 font-medium">✓ Zapisano v KRONOLOGIJA</span>
+        </div>
+        <pre class="bg-slate-900 text-slate-100 rounded-lg p-3.5 text-xs font-mono leading-relaxed overflow-x-auto whitespace-pre-wrap"><%= simulation.memoText %></pre>
+      </div>
+    <% } %>
+  </div>
+</div>

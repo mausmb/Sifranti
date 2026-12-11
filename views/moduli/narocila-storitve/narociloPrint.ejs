@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="UTF-8" />
+  <title><%= title %></title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      .no-print,
+      .ros-grid-filter-row,
+      [data-grid-filter-ui],
+      thead input {
+        display: none !important;
+      }
+      body {
+        background: #fff !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 p-6">
+  <div class="max-w-4xl mx-auto bg-white p-8 rounded-xl shadow print:shadow-none print:p-0 space-y-6">
+    <div class="no-print flex items-center justify-between pb-4 border-b border-slate-200">
+      <a href="/moduli/narocila-storitve/<%= glava.LETO %>/<%= glava.NAROC_ID %>"
+         class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        ← Nazaj na naročilo
+      </a>
+      <button type="button" onclick="window.print()"
+              class="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">
+        🖨 Natisni naročilnico
+      </button>
+    </div>
+
+    <!-- Glava dokumenta -->
+    <div class="flex justify-between items-start border-b-2 border-slate-800 pb-4">
+      <div>
+        <div class="text-xs font-bold uppercase tracking-widest text-slate-500">Naročilnica za storitve</div>
+        <h1 class="text-2xl font-extrabold text-slate-900 mt-1">
+          Naročilo št. <%= glava.LETO %> / <%= glava.NAROC_ID %>
+        </h1>
+        <div class="text-xs text-slate-600 mt-1">
+          Stroškovno mesto: <strong>[<%= glava.STR_MESTO_ID %>] <%= glava.STR_MESTO_NAZIV || '' %></strong>
+        </div>
+      </div>
+      <div class="text-right text-xs space-y-1">
+        <div>Datum naročila: <strong class="font-mono"><%= glava.DATUM_SLO %></strong></div>
+        <div>Rok izvedbe / dobave: <strong class="font-mono"><%= glava.DATUM_DOKDAJ_SLO %></strong></div>
+        <% if (glava.KONTAKT_NAZIV) { %>
+          <div>Kontaktna oseba: <strong><%= glava.KONTAKT_NAZIV %></strong></div>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- Partner in prejemnik -->
+    <div class="grid grid-cols-2 gap-6 text-xs">
+      <div class="p-3 rounded-lg border border-slate-200">
+        <div class="text-[10px] font-bold uppercase text-slate-500 mb-1">Dobavitelj / izvajalec</div>
+        <div class="font-bold text-sm text-slate-900"><%= glava.PARTNER_NAZIV || '' %></div>
+        <% if (glava.PARTNER_NASLOV) { %><div><%= glava.PARTNER_NASLOV %></div><% } %>
+        <div><%= [glava.PARTNER_POSTA_ID, glava.PARTNER_KRAJ].filter(Boolean).join(' ') %></div>
+        <% if (glava.PARTNER_DAVCNAST) { %><div class="mt-1 font-mono">ID za DDV: <%= glava.PARTNER_DAVCNAST %></div><% } %>
+        <% if (glava.EMAIL) { %><div class="text-slate-600">E-pošta: <%= glava.EMAIL %></div><% } %>
+      </div>
+      <div class="p-3 rounded-lg border border-slate-200">
+        <div class="text-[10px] font-bold uppercase text-slate-500 mb-1">Prejemnik / lokacija izvedbe</div>
+        <div class="font-bold text-sm text-slate-900"><%= glava.PREJEMNIK_NAZIV || glava.STR_MESTO_NAZIV || '' %></div>
+        <% if (glava.PREJEMNIK_NASLOV || glava.STR_MESTO_NASLOV) { %>
+          <div><%= glava.PREJEMNIK_NASLOV || glava.STR_MESTO_NASLOV %></div>
+        <% } %>
+        <div><%= glava.PREJEMNIK_KRAJ || glava.STR_MESTO_KRAJ || '' %></div>
+      </div>
+    </div>
+
+    <% if (glava.OPOMBA) { %>
+      <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+        <span class="font-bold">Opomba:</span> <%= glava.OPOMBA %>
+      </div>
+    <% } %>
+
+    <!-- Tabela postavk -->
+    <table class="min-w-full text-xs border-collapse" data-grid-filter="true">
+      <thead>
+        <tr class="border-b-2 border-slate-800 text-slate-700">
+          <th class="py-2 pr-2 text-right w-10">#</th>
+          <th class="py-2 px-2 text-left">Šifra / Storitev</th>
+          <th class="py-2 px-2 text-right">Kol.</th>
+          <th class="py-2 px-2 text-left">EM</th>
+          <th class="py-2 px-2 text-right">Cena</th>
+          <th class="py-2 px-2 text-right">Rabat %</th>
+          <th class="py-2 px-2 text-right">Neto EUR</th>
+          <th class="py-2 px-2 text-right">DDV %</th>
+          <th class="py-2 pl-2 text-right">Z DDV EUR</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200">
+        <% vrstice.forEach(function(v, idx) { %>
+          <tr>
+            <td class="py-2 pr-2 text-right font-mono align-top"><%= v.ZAPST || (idx + 1) %></td>
+            <td class="py-2 px-2 align-top">
+              <div class="font-semibold text-slate-900">[<%= v.NIVO4_ID %>] <%= v.NAZIV || '' %></div>
+              <% if (v.OPIS) { %>
+                <div class="text-[11px] text-slate-600 whitespace-pre-line mt-0.5"><%= v.OPIS %></div>
+              <% } %>
+            </td>
+            <td class="py-2 px-2 text-right font-mono align-top"><%= Number(v.KOLICINA || 0).toFixed(2) %></td>
+            <td class="py-2 px-2 align-top"><%= v.ENOTA_MERE_NAZIV || v.ENOTA_MERE_ID || '' %></td>
+            <td class="py-2 px-2 text-right font-mono align-top"><%= Number(v.VHODNA_CENA || 0).toFixed(2) %></td>
+            <td class="py-2 px-2 text-right font-mono align-top"><%= Number(v.RABAT_PROCENT || 0).toFixed(2) %></td>
+            <td class="py-2 px-2 text-right font-mono font-semibold align-top"><%= Number(v.IZHODNA_CENA || 0).toFixed(2) %></td>
+            <td class="py-2 px-2 text-right font-mono align-top"><%= Number(v.DAVEK_PROCENT || 0).toFixed(2) %></td>
+            <td class="py-2 pl-2 text-right font-mono font-bold align-top"><%= Number(v.PRODAJNA_CENA || 0).toFixed(2) %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+
+    <!-- Rekapitulacija -->
+    <div class="flex justify-end pt-2 border-t-2 border-slate-800">
+      <div class="w-64 text-xs space-y-1">
+        <div class="flex justify-between">
+          <span class="text-slate-600">Skupaj brez DDV:</span>
+          <span class="font-mono font-semibold"><%= totals.neto.toFixed(2) %> EUR</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-600">Skupaj DDV:</span>
+          <span class="font-mono font-semibold"><%= totals.davek.toFixed(2) %> EUR</span>
+        </div>
+        <div class="flex justify-between text-sm font-bold pt-1 border-t border-slate-300">
+          <span>SKUPAJ Z DDV:</span>
+          <span class="font-mono"><%= totals.bruto.toFixed(2) %> EUR</span>
+        </div>
+      </div>
+    </div>
+
+    <% if (glava.KLAVZULAVSEBINA || glava.KLAVZULA) { %>
+      <div class="pt-4 border-t border-slate-200 text-[11px] text-slate-600 whitespace-pre-line">
+        <%= glava.KLAVZULAVSEBINA || glava.KLAVZULA %>
+      </div>
+    <% } %>
+
+    <div class="grid grid-cols-2 gap-8 pt-8 text-xs">
+      <div>
+        <div class="text-slate-500">Pripravil / operater:</div>
+        <div class="font-semibold mt-1"><%= glava.OPERATER_NAZIV || '' %></div>
+      </div>
+      <div class="text-right">
+        <div class="text-slate-500">Odobril / podpisnik:</div>
+        <div class="font-semibold mt-1"><%= glava.PODPISNIK_NAZIV || '' %></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

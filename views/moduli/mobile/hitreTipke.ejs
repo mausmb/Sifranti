@@ -1,0 +1,596 @@
+<%
+  const escJs = (v) => String(v ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '')
+    .replace(/\n/g, ' ');
+
+  const initialTile = (selectedTipkaId && allRows.find((r) => Number(r.TIPKA_ID) === Number(selectedTipkaId)))
+    || groupRows[0]
+    || tiles.find((t) => !t.isSystemShortcut)
+    || {
+      SKUPINA_ID: skupinaId,
+      TIPKA_ID: skupinaId * 100,
+      NIVO4_ID: '',
+      NIVO4_NAZIV: '',
+      NAZIV: '',
+      ENOTA_PRODAJE: 1,
+      BARVA: 0,
+      MOBILE: 1,
+      DODATEK_ID: '',
+      isOccupied: false
+    };
+
+  const initN4 = Number(initialTile.NIVO4_ID || 0);
+  const initKeyType = !initialTile.isOccupied
+    ? 'article'
+    : (initN4 < -1
+      ? 'group'
+      : (initN4 === -1
+        ? (String(initialTile.NAZIV || '').trim() === '' ? 'empty' : 'back')
+        : 'article'));
+  const htBootPayload = {
+    strmId: strmId ? String(strmId) : '',
+    strmNaziv: String(strmNaziv || ''),
+    skupinaId: String(skupinaId || '1'),
+    origTipkaId: initialTile.isOccupied ? String(initialTile.TIPKA_ID) : '',
+    edSkupinaId: String(initialTile.SKUPINA_ID || skupinaId || '1'),
+    edTipkaId: String(initialTile.TIPKA_ID || (skupinaId * 100)),
+    keyType: initKeyType,
+    edNivo4Id: initN4 > 0 ? String(initN4) : '',
+    edNivo4Naziv: String(initialTile.NIVO4_NAZIV || ''),
+    targetGroupId: String(initN4 < -1 ? Math.abs(initN4) : 2),
+    edNaziv: String(initialTile.NAZIV || ''),
+    edEnotaProdaje: String(initialTile.ENOTA_PRODAJE ?? 1),
+    edBarva: String(initialTile.BARVA ?? 0),
+    edMobile: String(initialTile.MOBILE ?? 1),
+    edDodatekId: initialTile.DODATEK_ID !== null && initialTile.DODATEK_ID !== undefined ? String(initialTile.DODATEK_ID) : '',
+    palette: palette || [],
+    tiles: tiles || [],
+    allRows: allRows || []
+  };
+%>
+<script>
+  window.__htBoot = <%- JSON.stringify(htBootPayload).replace(/</g, '\\u003c') %>;
+  window.hitreTipkePage = function () {
+    const b = window.__htBoot || {};
+    return {
+      fltStrmId: b.strmId || '',
+      fltStrmNaziv: b.strmNaziv || '',
+
+      origTipkaId: b.origTipkaId || '',
+      edSkupinaId: b.edSkupinaId || '1',
+      edTipkaId: b.edTipkaId || '100',
+      keyType: b.keyType || 'article',
+      edNivo4Id: b.edNivo4Id || '',
+      edNivo4Naziv: b.edNivo4Naziv || '',
+      targetGroupId: b.targetGroupId || '2',
+      autoCreateBackKey: true,
+      edNaziv: b.edNaziv || '',
+      edEnotaProdaje: b.edEnotaProdaje ?? '1',
+      edBarva: b.edBarva ?? '0',
+      edMobile: b.edMobile ?? '1',
+      edDodatekId: b.edDodatekId ?? '',
+
+      paletteMap: Array.isArray(b.palette) ? b.palette : [],
+      tilesData: Array.isArray(b.tiles) ? b.tiles : [],
+      allRowsData: Array.isArray(b.allRows) ? b.allRows : [],
+
+      get activeColorMeta() {
+        const code = Number(this.edBarva || 0);
+        return this.paletteMap.find((p) => Number(p.id) === code) || { id: code, hex: '#F1F5F9', textHex: '#0F172A', name: 'Privzeta' };
+      },
+
+      selectTileByIndex(idx) {
+        const t = this.tilesData[idx];
+        if (t) this.selectTileForEdit(t);
+      },
+
+      selectRowByIndex(idx) {
+        const r = this.allRowsData[idx];
+        if (!r) return;
+        this.selectTileForEdit(Object.assign({}, r, { isOccupied: true, isSystemShortcut: false }));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+
+      selectTileForEdit(t) {
+        if (!t || t.isSystemShortcut) return;
+        this.origTipkaId = t.isOccupied ? String(t.TIPKA_ID) : '';
+        this.edSkupinaId = String(t.SKUPINA_ID || b.skupinaId || '1');
+        this.edTipkaId = String(t.TIPKA_ID || '');
+        const n4 = Number(t.NIVO4_ID || 0);
+        if (!t.isOccupied) {
+          this.keyType = 'article';
+          this.edNivo4Id = '';
+          this.edNivo4Naziv = '';
+          this.edNaziv = '';
+        } else if (n4 < -1) {
+          this.keyType = 'group';
+          this.targetGroupId = String(Math.abs(n4));
+          this.edNivo4Id = String(n4);
+          this.edNivo4Naziv = '';
+          this.edNaziv = String(t.NAZIV || ('SKUPINA ' + Math.abs(n4)));
+        } else if (n4 === -1) {
+          this.keyType = String(t.NAZIV || '').trim() === '' ? 'empty' : 'back';
+          this.edNivo4Id = '-1';
+          this.edNivo4Naziv = '';
+          this.edNaziv = String(t.NAZIV || '');
+        } else {
+          this.keyType = 'article';
+          this.edNivo4Id = n4 > 0 ? String(n4) : '';
+          this.edNivo4Naziv = String(t.NIVO4_NAZIV || '');
+          this.edNaziv = String(t.NAZIV || '');
+        }
+        this.edEnotaProdaje = String(t.ENOTA_PRODAJE ?? 1);
+        this.edBarva = String(t.BARVA ?? 0);
+        this.edMobile = String(t.MOBILE ?? 1);
+        this.edDodatekId = t.DODATEK_ID !== null && t.DODATEK_ID !== undefined ? String(t.DODATEK_ID) : '';
+      },
+
+      onKeyTypeChange() {
+        if (this.keyType === 'group') {
+          const g = Math.max(2, Number(this.targetGroupId || 2));
+          this.targetGroupId = String(g);
+          this.edNaziv = 'SKUPINA ' + g;
+        } else if (this.keyType === 'back') {
+          this.edNaziv = '<<<';
+        } else if (this.keyType === 'empty') {
+          this.edNaziv = '';
+        }
+      },
+
+      openStrmLookup() {
+        window.rosOpenF2Lookup({
+          type: 'strm',
+          title: 'Iskanje stroškovnega mesta za Hitre tipke (STRM_ID)',
+          returnFocusEl: this.$refs.strmInp || null,
+          onSelect: (item) => {
+            this.fltStrmId = item.ID ?? item.id ?? '';
+            this.fltStrmNaziv = item.NAZIV ?? item.naziv ?? '';
+            this.$nextTick(() => {
+              if (this.$refs.strmFilterForm) this.$refs.strmFilterForm.submit();
+            });
+          }
+        });
+      },
+
+      openNivo4Lookup() {
+        window.rosOpenF2Lookup({
+          type: 'nivo4',
+          title: 'Iskanje artikla za hitro tipko (NIVO4)',
+          returnFocusEl: this.$refs.nivo4Inp || null,
+          onSelect: (item) => {
+            const id = item.ID ?? item.id ?? '';
+            const naziv = String(item.NAZIV ?? item.naziv ?? '').trim();
+            this.keyType = 'article';
+            this.edNivo4Id = String(id);
+            this.edNivo4Naziv = naziv;
+            if (!this.edNaziv || this.edNaziv.startsWith('SKUPINA ') || this.edNaziv === '<<<') {
+              this.edNaziv = naziv.slice(0, 40);
+            }
+            if (window.RosDirtyGuard) {
+              window.RosDirtyGuard.markDirty('Izbran artikel NIVO4 na hitri tipki');
+            }
+          }
+        });
+      }
+    };
+  };
+</script>
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="hitreTipkePage()"
+>
+  <!-- Orodna vrstica in preklop dimenzije mreže (6x6 / 7x5 / 5x5) -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/mobile/prodajna-mesta"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        ← Prodajna mesta
+      </a>
+
+      <% gridModes.forEach(function(gm) { %>
+        <a href="/moduli/mobile/hitre-tipke?strmId=<%= encodeURIComponent(strmId || '') %>&skupinaId=<%= encodeURIComponent(skupinaId) %>&grid=<%= gm.key %>&onlyMobile=<%= onlyMobile ? '1' : '' %>"
+           class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= gridMode.key === gm.key ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>">
+          <%= gm.label %>
+        </a>
+      <% }); %>
+
+      <a href="/moduli/mobile/hitre-tipke?strmId=<%= encodeURIComponent(strmId || '') %>&skupinaId=<%= encodeURIComponent(skupinaId) %>&grid=<%= gridMode.key %>&onlyMobile=<%= onlyMobile ? '' : '1' %>"
+         class="px-3 py-1.5 rounded-lg text-xs font-semibold border <%= onlyMobile ? 'bg-amber-100 border-amber-400 text-amber-900' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50' %>">
+        <%= onlyMobile ? '☑ Samo Mobile (MOBILE=1)' : '☐ Samo Mobile (MOBILE=1)' %>
+      </a>
+
+      <% if (strmId) { %>
+        <a href="/moduli/mobile/hitre-tipke/export.csv?strmId=<%= encodeURIComponent(strmId) %>&onlyMobile=<%= onlyMobile ? '1' : '' %>"
+           class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+          ⬇ Izvoz CSV
+        </a>
+      <% } %>
+    </div>
+
+    <div class="text-xs text-slate-500">
+      Vseh tipk na STRM: <strong class="text-slate-800"><%= totalCount %></strong>
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Izbira STRM_ID + preklop aktivne skupine (SKUPINA_ID) -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-3">
+    <form x-ref="strmFilterForm" method="GET" action="/moduli/mobile/hitre-tipke" class="flex flex-wrap items-end gap-3">
+      <input type="hidden" name="grid" value="<%= gridMode.key %>" />
+      <% if (onlyMobile) { %><input type="hidden" name="onlyMobile" value="1" /><% } %>
+
+      <div class="min-w-[300px] flex-1 max-w-lg">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">STRM za Hitre tipke (TIPKE_POS_ID / STRM_ID, F2) *</label>
+        <div class="flex gap-1.5">
+          <input type="number" name="strmId" x-model="fltStrmId" x-ref="strmInp" required
+                 @keydown.f2.prevent="openStrmLookup()"
+                 class="w-28 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold bg-white" />
+          <button type="button" @click="openStrmLookup()"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+            F2
+          </button>
+          <input type="text" x-model="fltStrmNaziv" readonly placeholder="Naziv stroškovnega mesta..."
+                 class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+        </div>
+      </div>
+
+      <div class="w-28">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Skupina ID</label>
+        <input type="number" name="skupinaId" value="<%= skupinaId %>" min="1"
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+      </div>
+
+      <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        Odpri tipke
+      </button>
+    </form>
+
+    <% if (strmId) { %>
+      <!-- Hitre tablete za obstoječe skupine -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+        <span class="text-[11px] font-bold text-slate-500 uppercase mr-1">Skupine:</span>
+        <% groups.forEach(function(g) { %>
+          <a href="/moduli/mobile/hitre-tipke?strmId=<%= strmId %>&skupinaId=<%= g.id %>&grid=<%= gridMode.key %>&onlyMobile=<%= onlyMobile ? '1' : '' %>"
+             class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition <%= Number(skupinaId) === Number(g.id) ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100' %>">
+            <%= g.label %> <span class="opacity-75 font-mono">(<%= g.count %>)</span>
+          </a>
+        <% }); %>
+      </div>
+    <% } %>
+  </div>
+
+  <% if (!strmId) { %>
+    <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+      Izberite stroškovno mesto (STRM_ID / F2) za prikaz in urejanje mreže hitrih tipk.
+    </div>
+  <% } else { %>
+    <!-- GLAVNI DEL: VIZUALNA BARVNA MREŽA HITRIH TIPK (levo) + UREJEVALNIK TIPKE (desno) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+      <!-- Vizualna mreža gumbov (5x5 / 6x6 / 7x5) -->
+      <div class="xl:col-span-7 bg-slate-900 rounded-xl border border-slate-800 shadow-md p-3 space-y-2.5">
+        <div class="flex items-center justify-between text-white text-xs px-1">
+          <div class="font-bold">
+            Skupina <span class="px-2 py-0.5 rounded bg-indigo-600 font-mono"><%= skupinaId %></span>
+            <span class="text-slate-400 font-normal ml-2">Mreža <%= gridMode.cols %>×<%= gridMode.rows %> (<%= gridMode.total %> mest)</span>
+          </div>
+          <span class="text-[11px] text-slate-400">Klik = uredi tipko · Klik na podskupino = odpri skupino (✎ = uredi)</span>
+        </div>
+
+        <div class="grid gap-1.5" style="grid-template-columns: repeat(<%= gridMode.cols %>, minmax(0, 1fr));">
+          <% tiles.forEach(function(t, tileIdx) { %>
+            <% if (t.isSystemShortcut) { %>
+              <div class="h-20 rounded-lg border border-slate-600 bg-slate-700/80 text-slate-200 p-1.5 flex flex-col items-center justify-center text-center select-none opacity-85"
+                   title="Sistemska POS bližnjica (<%= t.NAZIV %>)">
+                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-mono">POS</span>
+                <span class="text-xs font-extrabold"><%= t.NAZIV %></span>
+              </div>
+            <% } else if (t.isOccupied && (t.IS_GROUP_JUMP || t.IS_BACK_KEY)) {
+              const jumpGroup = t.IS_GROUP_JUMP ? t.TARGET_GROUP : 1;
+            %>
+              <div class="relative h-20 rounded-lg border-2 shadow-sm transition transform hover:-translate-y-0.5 overflow-hidden flex flex-col justify-between p-1.5"
+                   :class="String(edTipkaId) === '<%= t.TIPKA_ID %>' ? 'ring-2 ring-amber-400 border-white' : 'border-slate-700'"
+                   style="background-color: <%= t.COLOR_HEX %>; color: <%= t.COLOR_TEXT_HEX %>;">
+                <div class="flex items-center justify-between gap-1 text-[10px] font-mono opacity-85">
+                  <span>#<%= t.TIPKA_ID %></span>
+                  <button type="button"
+                          @click.stop="selectTileByIndex(<%= tileIdx %>)"
+                          class="px-1.5 py-0.2 rounded bg-black/25 hover:bg-black/40 text-white font-bold cursor-pointer"
+                          title="Uredi to skupinsko / povratno tipko">
+                    ✎
+                  </button>
+                </div>
+                <a href="/moduli/mobile/hitre-tipke?strmId=<%= strmId %>&skupinaId=<%= jumpGroup %>&grid=<%= gridMode.key %>&onlyMobile=<%= onlyMobile ? '1' : '' %>"
+                   class="flex-1 flex flex-col items-center justify-center text-center leading-tight font-extrabold text-[11px] hover:underline">
+                  <span><%= t.NAZIV || ('SKUPINA ' + jumpGroup) %></span>
+                  <span class="text-[10px] font-mono opacity-80">→ Skp. <%= jumpGroup %></span>
+                </a>
+              </div>
+            <% } else if (t.isOccupied) { %>
+              <button type="button"
+                      @click="selectTileByIndex(<%= tileIdx %>)"
+                      class="h-20 rounded-lg border-2 shadow-sm transition transform hover:-translate-y-0.5 p-1.5 flex flex-col justify-between text-left cursor-pointer overflow-hidden"
+                      :class="String(edTipkaId) === '<%= t.TIPKA_ID %>' ? 'ring-2 ring-amber-400 border-white' : 'border-slate-700/80'"
+                      style="background-color: <%= t.COLOR_HEX %>; color: <%= t.COLOR_TEXT_HEX %>;">
+                <div class="w-full flex items-center justify-between text-[10px] font-mono opacity-80">
+                  <span>#<%= t.TIPKA_ID %></span>
+                  <% if (t.MOBILE === 1) { %><span>📱</span><% } %>
+                </div>
+                <div class="text-[11px] font-bold leading-tight line-clamp-2 break-words">
+                  <%= t.NAZIV || '(prazna)' %>
+                </div>
+                <div class="text-[10px] font-mono opacity-75 truncate w-full">
+                  <%= t.NIVO4_ID > 0 ? t.NIVO4_ID : '—' %>
+                </div>
+              </button>
+            <% } else { %>
+              <button type="button"
+                      @click="selectTileByIndex(<%= tileIdx %>)"
+                      class="h-20 rounded-lg border border-dashed border-slate-700 bg-slate-800/50 hover:bg-slate-800 text-slate-400 hover:text-white p-1.5 flex flex-col items-center justify-center gap-0.5 transition cursor-pointer"
+                      :class="String(edTipkaId) === '<%= t.TIPKA_ID %>' && !origTipkaId ? 'ring-2 ring-emerald-400 border-emerald-400 text-white' : ''">
+                <span class="text-base leading-none font-bold">+</span>
+                <span class="text-[10px] font-mono">#<%= t.TIPKA_ID %></span>
+              </button>
+            <% } %>
+          <% }); %>
+        </div>
+      </div>
+
+      <!-- Urejevalnik izbrane hitre tipke (DialogIzborHT + pnlEdit) -->
+      <div class="xl:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-2.5 bg-slate-800 text-white flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wide">
+            <span x-text="origTipkaId ? ('Urejanje tipke #' + origTipkaId) : ('Nova hitra tipka #' + edTipkaId)"></span>
+          </h3>
+          <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold border border-white/20"
+                :style="'background-color:' + activeColorMeta.hex + '; color:' + activeColorMeta.textHex"
+                x-text="edNaziv || 'Predogled'"></span>
+        </div>
+
+        <form method="POST" action="/moduli/mobile/hitre-tipke/save"
+              data-dirty-guard="true"
+              data-dirty-message="Na urejevalniku hitre tipke imate neshranjene spremembe."
+              class="p-4 space-y-3.5">
+          <input type="hidden" name="STRM_ID" value="<%= strmId %>" />
+          <input type="hidden" name="_origTipkaId" :value="origTipkaId" />
+          <input type="hidden" name="_grid" value="<%= gridMode.key %>" />
+          <input type="hidden" name="_onlyMobile" value="<%= onlyMobile ? '1' : '' %>" />
+
+          <!-- Vrsta tipke (4 aktivnosti iz DialogIzborHT.pas) -->
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta hitre tipke</label>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
+              <label class="flex items-center justify-center px-2 py-1.5 rounded-lg border font-semibold cursor-pointer text-center"
+                     :class="keyType === 'article' ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-700 border-slate-300'">
+                <input type="radio" name="keyType" value="article" x-model="keyType" @change="onKeyTypeChange()" class="sr-only" />
+                Artikel
+              </label>
+              <label class="flex items-center justify-center px-2 py-1.5 rounded-lg border font-semibold cursor-pointer text-center"
+                     :class="keyType === 'group' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-700 border-slate-300'">
+                <input type="radio" name="keyType" value="group" x-model="keyType" @change="onKeyTypeChange()" class="sr-only" />
+                Podskupina
+              </label>
+              <label class="flex items-center justify-center px-2 py-1.5 rounded-lg border font-semibold cursor-pointer text-center"
+                     :class="keyType === 'back' ? 'bg-amber-600 text-white border-amber-600' : 'bg-slate-50 text-slate-700 border-slate-300'">
+                <input type="radio" name="keyType" value="back" x-model="keyType" @change="onKeyTypeChange()" class="sr-only" />
+                Nazaj (&lt;&lt;&lt;)
+              </label>
+              <label class="flex items-center justify-center px-2 py-1.5 rounded-lg border font-semibold cursor-pointer text-center"
+                     :class="keyType === 'empty' ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-50 text-slate-700 border-slate-300'">
+                <input type="radio" name="keyType" value="empty" x-model="keyType" @change="onKeyTypeChange()" class="sr-only" />
+                Prazna
+              </label>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Skupina ID *</label>
+              <input type="number" name="SKUPINA_ID" x-model="edSkupinaId" min="1" required
+                     class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tipka ID * (PK)</label>
+              <input type="number" name="TIPKA_ID" x-model="edTipkaId" min="1" required
+                     class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold bg-white" />
+            </div>
+          </div>
+
+          <!-- Artikel NIVO4 (F2) -->
+          <div x-show="keyType === 'article'" class="space-y-1.5">
+            <label class="block text-[11px] font-semibold text-slate-600">Artikel NIVO4_ID * (F2 iskanje)</label>
+            <div class="flex gap-1.5">
+              <input type="number" name="NIVO4_ID" x-model="edNivo4Id" x-ref="nivo4Inp"
+                     @keydown.f2.prevent="openNivo4Lookup()"
+                     class="w-32 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" @click="openNivo4Lookup()"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+                F2
+              </button>
+              <input type="text" x-model="edNivo4Naziv" readonly placeholder="Naziv artikla v NIVO4..."
+                     class="flex-1 min-w-0 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-600" />
+            </div>
+          </div>
+
+          <!-- Skok na podskupino (NIVO4_ID = -targetGroupId) -->
+          <div x-show="keyType === 'group'" x-cloak class="bg-indigo-50/70 border border-indigo-200 rounded-lg p-2.5 space-y-2">
+            <div>
+              <label class="block text-[11px] font-semibold text-indigo-950 mb-1">Ciljna številka podskupine (&gt;= 2)</label>
+              <input type="number" name="targetGroupId" x-model="targetGroupId" min="2" max="99"
+                     @input="edNaziv = 'SKUPINA ' + targetGroupId"
+                     class="w-28 border border-indigo-300 rounded-lg px-2.5 py-1 text-xs font-mono bg-white" />
+              <span class="text-[11px] text-indigo-700 ml-2 font-mono">(zapiše NIVO4_ID = -<span x-text="targetGroupId"></span>)</span>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-xs text-indigo-900 cursor-pointer">
+              <input type="checkbox" name="autoCreateBackKey" value="1" x-model="autoCreateBackKey" class="rounded border-indigo-300" />
+              <span>V ciljni skupini samodejno ustvari povratno tipko <code>&lt;&lt;&lt;</code></span>
+            </label>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Napis na tipki (NAZIV, max 40)</label>
+            <input type="text" name="NAZIV" x-model="edNaziv" maxlength="40"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold bg-white" />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Enota prodaje</label>
+              <input type="text" name="ENOTA_PRODAJE" x-model="edEnotaProdaje"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Mobile (0/1)</label>
+              <select name="MOBILE" x-model="edMobile" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+                <option value="1">1 — Da (Mobile)</option>
+                <option value="0">0 — Samo POS</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Dodatek ID</label>
+              <input type="number" name="DODATEK_ID" x-model="edDodatekId"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+            </div>
+          </div>
+
+          <!-- Izbira barve (Delphi ReturnColor paleta 0..37) -->
+          <div class="space-y-1.5">
+            <label class="block text-[11px] font-semibold text-slate-600">Barva tipke (BARVA — Delphi ReturnColor)</label>
+            <select name="BARVA" x-model="edBarva" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+              <% palette.forEach(function(c) { %>
+                <option value="<%= c.id %>"><%= c.name %> (<%= c.hex %>)</option>
+              <% }); %>
+            </select>
+            <div class="flex flex-wrap gap-1 pt-1">
+              <% palette.forEach(function(c) { %>
+                <button type="button"
+                        @click="edBarva = '<%= c.id %>'; if (window.RosDirtyGuard) window.RosDirtyGuard.markDirty('Spremenjena barva hitre tipke');"
+                        title="<%= c.name %>"
+                        class="w-5 h-5 rounded border border-slate-400 cursor-pointer transition transform hover:scale-110"
+                        :class="Number(edBarva) === <%= c.id %> ? 'ring-2 ring-slate-900 scale-110' : ''"
+                        style="background-color: <%= c.hex %>;"></button>
+              <% }); %>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
+            <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+              ✓ Shrani hitro tipko
+            </button>
+          </div>
+        </form>
+
+        <!-- Ločen obrazec za brisanje trenutno izbrane obstoječe tipke -->
+        <div x-show="origTipkaId !== ''" x-cloak class="px-4 pb-3 flex justify-end">
+          <form method="POST" action="/moduli/mobile/hitre-tipke/delete"
+                data-confirm="Ali res želite izbrisati izbrano hitro tipko?"
+                data-confirm-title="Brisanje hitre tipke"
+                data-confirm-danger="1"
+                data-confirm-ok="Izbriši">
+            <input type="hidden" name="STRM_ID" value="<%= strmId %>" />
+            <input type="hidden" name="SKUPINA_ID" :value="edSkupinaId" />
+            <input type="hidden" name="TIPKA_ID" :value="origTipkaId" />
+            <input type="hidden" name="_grid" value="<%= gridMode.key %>" />
+            <input type="hidden" name="_onlyMobile" value="<%= onlyMobile ? '1' : '' %>" />
+            <button type="submit" class="px-3 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-semibold cursor-pointer">
+              🗑️ Izbriši tipko #<span x-text="origTipkaId"></span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- TABELARIČNI PREGLED VSEH HITRIH TIPK ZA IZBRANI STRM (z univerzalnimi filtri po stolpcih) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wide">Vse hitre tipke na STRM <%= strmId %> (GASTRO.HITRETIPKE)</h2>
+        <span class="text-xs text-slate-500">Prikazanih: <strong class="text-slate-800"><%= allRows.length %></strong></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-2.5 py-2 text-left font-semibold w-32">Akcije</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Skupina</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Tipka ID</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Napis na tipki</th>
+              <th class="px-2.5 py-2 text-right font-semibold">NIVO4_ID</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Naziv artikla / pomen</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Enota prod.</th>
+              <th class="px-2.5 py-2 text-left font-semibold">Barva</th>
+              <th class="px-2.5 py-2 text-center font-semibold">Mobile</th>
+              <th class="px-2.5 py-2 text-right font-semibold">Dodatek</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% if (!allRows.length) { %>
+              <tr>
+                <td colspan="10" class="px-4 py-8 text-center text-slate-400">Za STRM <%= strmId %> še ni vnesenih hitrih tipk.</td>
+              </tr>
+            <% } %>
+            <% allRows.forEach(function(r, rowIdx) { %>
+              <tr class="hover:bg-blue-50/50">
+                <td class="px-2.5 py-1.5 whitespace-nowrap flex items-center gap-1">
+                  <button type="button"
+                          @click="selectRowByIndex(<%= rowIdx %>)"
+                          class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer">
+                    Uredi
+                  </button>
+                  <form method="POST" action="/moduli/mobile/hitre-tipke/delete" class="inline"
+                        data-confirm="Ali res želite izbrisati hitro tipko #<%= r.TIPKA_ID %> (<%= escJs(r.NAZIV || '') %>)?"
+                        data-confirm-title="Brisanje hitre tipke"
+                        data-confirm-danger="1"
+                        data-confirm-ok="Izbriši">
+                    <input type="hidden" name="STRM_ID" value="<%= r.STRM_ID %>" />
+                    <input type="hidden" name="SKUPINA_ID" value="<%= r.SKUPINA_ID %>" />
+                    <input type="hidden" name="TIPKA_ID" value="<%= r.TIPKA_ID %>" />
+                    <input type="hidden" name="_grid" value="<%= gridMode.key %>" />
+                    <input type="hidden" name="_onlyMobile" value="<%= onlyMobile ? '1' : '' %>" />
+                    <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
+                      Briši
+                    </button>
+                  </form>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-semibold text-slate-800"><%= r.SKUPINA_ID %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono font-bold text-slate-900"><%= r.TIPKA_ID %></td>
+                <td class="px-2.5 py-1.5 font-semibold text-slate-900"><%= r.NAZIV || '' %></td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-700"><%= r.NIVO4_ID %></td>
+                <td class="px-2.5 py-1.5 text-slate-600">
+                  <% if (r.IS_GROUP_JUMP) { %>
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-semibold">Skok na skupino <%= r.TARGET_GROUP %></span>
+                  <% } else if (r.IS_BACK_KEY) { %>
+                    <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-semibold">Povratna tipka</span>
+                  <% } else if (r.IS_EMPTY_KEY) { %>
+                    <span class="text-slate-400">Prazna tipka</span>
+                  <% } else { %>
+                    <%= r.NIVO4_NAZIV || '' %>
+                  <% } %>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= r.ENOTA_PRODAJE %></td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1.5 text-[11px] font-mono">
+                    <span class="w-3.5 h-3.5 rounded border border-slate-400 inline-block" style="background-color: <%= r.COLOR_HEX %>;"></span>
+                    <span><%= r.BARVA %></span>
+                  </span>
+                </td>
+                <td class="px-2.5 py-1.5 text-center">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold <%= r.MOBILE === 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600' %>">
+                    <%= r.MOBILE === 1 ? 'Da' : 'Ne' %>
+                  </span>
+                </td>
+                <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= r.DODATEK_ID %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
+</div>

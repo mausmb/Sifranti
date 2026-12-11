@@ -1,0 +1,227 @@
+<div
+  class="max-w-7xl mx-auto px-4 py-4 space-y-4"
+  x-data="{
+    strmId: '<%= filters.strmId || '' %>',
+    strmNaziv: '<%= String(filters.strmNaziv || '').replace(/'/g, '\\\'') %>',
+    copyAllModalOpen: false,
+    copyTargetStrmId: '<%= filters.strmId || '' %>',
+    copyTargetStrmNaziv: '<%= String(filters.strmNaziv || '').replace(/'/g, '\\\'') %>',
+    copyTargetDatum: '<%= filters.targetKopiDatumIso || '' %>',
+
+    openF2(type, title, target, refName) {
+      window.rosOpenF2Lookup({
+        type,
+        title,
+        returnFocusEl: refName && this.$refs[refName] ? this.$refs[refName] : null,
+        onSelect: (item) => {
+          const id = item.ID ?? item.id ?? '';
+          const naziv = item.NAZIV ?? item.naziv ?? '';
+          if (target === 'strm') {
+            this.strmId = id;
+            this.strmNaziv = naziv;
+          } else if (target === 'copyStrm') {
+            this.copyTargetStrmId = id;
+            this.copyTargetStrmNaziv = naziv;
+          }
+        }
+      });
+    }
+  }"
+>
+  <!-- Navigacijska in orodna vrstica -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/moduli/jedilni-listi/nov?strmId=<%= encodeURIComponent(filters.strmId || '') %>&datum=<%= encodeURIComponent(filters.datum || '') %>"
+         class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">
+        + Nov jedilni list
+      </a>
+      <a href="/moduli/jedilni-listi"
+         class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">
+        Vnos jedilnih listov
+      </a>
+      <a href="/moduli/jedilni-listi/polnjenje?strmId=<%= encodeURIComponent(filters.strmId || '') %>"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Polnjenje Od — Do
+      </a>
+      <a href="/moduli/jedilni-listi/izpisi?mode=seznam&strmId=<%= encodeURIComponent(filters.strmId || '') %>&datumOd=<%= encodeURIComponent(filters.datum || '') %>&datumDo=<%= encodeURIComponent(filters.datum || '') %>"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Izpisi &amp; Naročilo po sestavi
+      </a>
+      <% if (rows.length > 0 && !filters.datumVecji) { %>
+        <button type="button" @click="copyAllModalOpen = true"
+                class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+          📋 Kopiraj dan na datum / STRM
+        </button>
+      <% } %>
+    </div>
+
+    <div class="text-xs text-slate-500 font-medium">
+      Prikazanih: <span class="font-bold text-slate-800"><%= rows.length %></span>
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Filtri po STRM in datumu (FormJedilniGl) -->
+  <form method="GET" action="/moduli/jedilni-listi"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+    <div class="md:col-span-4">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Stroškovno mesto — STRM (F2)</label>
+      <div class="flex gap-1.5">
+        <input type="text" name="strmId" x-model="strmId" x-ref="fltStrm" placeholder="Vsa"
+               @keydown.f2.prevent="openF2('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'fltStrm')"
+               class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+        <button type="button" @click="openF2('strm', 'Iskanje stroškovnega mesta (STRM)', 'strm', 'fltStrm')"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+        <input type="text" x-model="strmNaziv" readonly placeholder="Naziv STRM..."
+               class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+      </div>
+    </div>
+    <div class="md:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum jedilnika</label>
+      <input type="date" name="datum" value="<%= filters.datum %>"
+             class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+    </div>
+    <div class="md:col-span-2 flex items-center pb-1.5">
+      <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+        <input type="checkbox" name="datumVecji" value="1" <%= filters.datumVecji ? 'checked' : '' %> class="rounded border-slate-300" />
+        <span>Datum &ge; izbranega</span>
+      </label>
+    </div>
+    <div class="md:col-span-4 flex items-end gap-1.5">
+      <div class="flex-1">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskanje (šifra, naziv, opomba)</label>
+        <input type="text" name="q" value="<%= filters.q %>" placeholder="Išči..."
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+      <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        Osveži
+      </button>
+      <a href="/moduli/jedilni-listi?strmId=&datum=" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs text-slate-700" title="Prikaži vse">
+        Vsi
+      </a>
+    </div>
+  </form>
+
+  <!-- Tabela jedilnih listov -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold w-28">Akcije</th>
+            <th class="px-3 py-2 text-right font-semibold">Jedilnik</th>
+            <th class="px-3 py-2 text-left font-semibold">Datum</th>
+            <th class="px-3 py-2 text-right font-semibold">STRM</th>
+            <th class="px-3 py-2 text-right font-semibold">Veza Nivo4</th>
+            <th class="px-3 py-2 text-left font-semibold">Naziv jedilnika</th>
+            <th class="px-3 py-2 text-center font-semibold">Obrok</th>
+            <th class="px-3 py-2 text-right font-semibold">Št. obr.</th>
+            <th class="px-3 py-2 text-right font-semibold">Vrstic</th>
+            <th class="px-3 py-2 text-right font-semibold">Nab. cena</th>
+            <th class="px-3 py-2 text-center font-semibold">Status</th>
+            <th class="px-3 py-2 text-left font-semibold">Opomba</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (!rows.length) { %>
+            <tr>
+              <td colspan="12" class="px-4 py-8 text-center text-slate-400">Za izbrani STRM in datum še ni vnesenih jedilnih listov.</td>
+            </tr>
+          <% } %>
+          <% rows.forEach(function(r) { %>
+            <tr class="hover:bg-blue-50/60 transition-colors">
+              <td class="px-3 py-1.5 whitespace-nowrap flex items-center gap-1">
+                <a href="/moduli/jedilni-listi/<%= r.JEDILNI_ID %>"
+                   class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">
+                  <%= r.IS_LOCKED ? 'Vpogled' : 'Odpri' %>
+                </a>
+                <% if (!r.IS_LOCKED) { %>
+                  <form method="POST" action="/moduli/jedilni-listi/<%= r.JEDILNI_ID %>/delete" class="inline"
+                        data-confirm="Ali res želite izbrisati jedilni list [<%= r.JEDILNI_ID %> — <%= r.NAZIV %>]?"
+                        data-confirm-title="Brisanje jedilnega lista"
+                        data-confirm-danger="1"
+                        data-confirm-ok="Izbriši">
+                    <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
+                      Briši
+                    </button>
+                  </form>
+                <% } %>
+              </td>
+              <td class="px-3 py-1.5 text-right font-mono font-bold text-slate-900">
+                <a href="/moduli/jedilni-listi/<%= r.JEDILNI_ID %>" class="hover:underline"><%= r.JEDILNI_ID %></a>
+              </td>
+              <td class="px-3 py-1.5 whitespace-nowrap font-mono"><%= r.DATUM_SLO %></td>
+              <td class="px-3 py-1.5 text-right font-mono"><%= r.STR_MESTO_ID %></td>
+              <td class="px-3 py-1.5 text-right font-mono font-semibold text-slate-700"><%= r.VEZA_NIVO4_ID ?? '' %></td>
+              <td class="px-3 py-1.5 font-semibold text-slate-900"><%= r.NAZIV || '' %></td>
+              <td class="px-3 py-1.5 text-center font-mono"><%= r.STATUS || '' %></td>
+              <td class="px-3 py-1.5 text-right font-mono"><%= Number(r.ST_OBROKOV || 0).toFixed(0) %></td>
+              <td class="px-3 py-1.5 text-right font-mono text-slate-600"><%= r.ST_VRSTIC || 0 %></td>
+              <td class="px-3 py-1.5 text-right font-mono font-semibold text-slate-800"><%= Number(r.NABAVNA_CENA || 0).toFixed(2) %></td>
+              <td class="px-3 py-1.5 text-center">
+                <% if (r.IS_LOCKED) { %>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold" title="<%= r.LOCK_REASON %>">Zaklenjen</span>
+                <% } else { %>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">Odprt</span>
+                <% } %>
+              </td>
+              <td class="px-3 py-1.5 text-slate-600 max-w-xs truncate" title="<%= r.OPOMBA || r.R_OPOMBA || '' %>"><%= r.OPOMBA || r.R_OPOMBA || '' %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal: Kopiraj vse jedilnike izbranega dne na nov datum / STRM (DataJedilniGl.Kopi vo=1) -->
+  <div x-show="copyAllModalOpen" x-cloak class="fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden" @click.away="copyAllModalOpen = false">
+      <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="text-sm font-bold">Kopiraj jedilnike dneva (<%= filters.datum %>)</h3>
+        <button type="button" @click="copyAllModalOpen = false" class="text-slate-300 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+      </div>
+      <form method="POST" action="/moduli/jedilni-listi/kopiraj-dan"
+            data-dirty-guard="true"
+            class="p-4 space-y-3">
+        <input type="hidden" name="sourceStrmId" value="<%= filters.strmId %>" />
+        <input type="hidden" name="sourceDatum" value="<%= filters.datum %>" />
+        <p class="text-xs text-slate-600">
+          Skopira vse jedilne liste dne <strong><%= filters.datum %></strong> (STRM <strong><%= filters.strmId %></strong>) skupaj z njihovimi sestavami.
+        </p>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ciljno stroškovno mesto — STRM * (F2)</label>
+          <div class="flex gap-1.5">
+            <input type="text" name="targetStrmId" x-model="copyTargetStrmId" x-ref="copyStrmIn" required
+                   @keydown.f2.prevent="openF2('strm', 'Iskanje ciljnega STRM', 'copyStrm', 'copyStrmIn')"
+                   class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+            <button type="button" @click="openF2('strm', 'Iskanje ciljnega STRM', 'copyStrm', 'copyStrmIn')"
+                    class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">F2</button>
+            <input type="text" x-model="copyTargetStrmNaziv" readonly
+                   class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ciljni datum *</label>
+          <input type="date" name="targetDatum" x-model="copyTargetDatum" required
+                 class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" @click="copyAllModalOpen = false"
+                  class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">
+            Prekliči
+          </button>
+          <button type="submit"
+                  class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+            📋 Kopiraj jedilnike
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

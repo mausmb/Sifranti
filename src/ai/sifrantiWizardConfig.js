@@ -73,6 +73,90 @@ const sifrantiWizardConfig = {
       defaultFilterColumn: 'Naziv'
     },
     {
+      id: 'bazen_karte',
+      match: /^\/moduli\/bazen/i,
+      title: 'Bazenske karte (BAZENKARTE)',
+      hint: 'Uporabnik ureja ali pregleduje bazenske karte (enkratne, časovne, serijske, abonma, zaposleni). Za lokalno filtriranje tabele uporabi `filtriraj_trenutno_tabelo`.',
+      defaultFilterColumn: 'Priimek'
+    },
+    {
+      id: 'mobile_prodajna_mesta',
+      match: /^\/moduli\/mobile\/prodajna-mesta/i,
+      title: 'Mobile — Prodajna mesta, Mize in MOBINI',
+      hint: 'Uporabnik ureja prodajna mesta (MOBILE_SETUP), mize (MOBILE_SETUP_MIZE) in JSON parametre MOBINI. Za filtriranje uporabi `filtriraj_trenutno_tabelo`.',
+      defaultFilterColumn: 'Naziv'
+    },
+    {
+      id: 'mobile_hitre_tipke',
+      match: /^\/moduli\/mobile\/hitre-tipke/i,
+      title: 'Mobile — Hitre tipke (HITRETIPKE)',
+      hint: 'Uporabnik ureja mrežo hitrih tipk na mobilni blagajni po STRM in skupinah. Za filtriranje tabele tipk uporabi `filtriraj_trenutno_tabelo`.',
+      defaultFilterColumn: 'Naziv'
+    },
+    {
+      id: 'mobile_web_print',
+      match: /^\/moduli\/mobile\/web-print/i,
+      title: 'Mobile — WEB print test tiskalnikov',
+      hint: 'Uporabnik testira mrežne POS tiskalnike prek SOAP servisa PosPrinterTestPrint.',
+      defaultFilterColumn: 'Lokacija'
+    },
+    {
+      id: 'mobile_aktivacija',
+      match: /^\/moduli\/mobile\/aktivacija/i,
+      title: 'Mobile — (De)aktiviraj napravo in verzije APK/EXE',
+      hint: 'Uporabnik pregleduje aktivnost mobilnih naprav (MOBILE) ter zadnje instalirane verzije APK in EXE iz kronologije.',
+      defaultFilterColumn: 'Naziv'
+    },
+    {
+      id: 'narocila_storitve',
+      match: /^\/moduli\/narocila-storitve/i,
+      title: 'Naročila storitve (NAROC_GL / NAROC_VR)',
+      hint: 'Uporabnik ureja ali pregleduje naročila storitev (glava NAROC_GL in postavke NAROC_VR). Za filtriranje tabele na zaslonu uporabi `filtriraj_trenutno_tabelo`.',
+      defaultFilterColumn: 'Partner'
+    },
+    {
+      id: 'boni_slabitev',
+      match: /^\/moduli\/boni-slabitev/i,
+      title: 'Boni — Slabitev (DBRECEPC.BONI)',
+      hint: 'Uporabnik izvaja pregled salda, zgodovine, simulacijo ali knjigovodsko oslabitev darilnih/vrednostnih bonov.',
+      defaultFilterColumn: 'Datum'
+    },
+    {
+      id: 'kadris_uvoz',
+      match: /^\/moduli\/kadris-uvoz/i,
+      title: 'Kadris — Uvoz osebja (4. pot CSV <-> OSEBJE)',
+      hint: 'Uporabnik primerja in sinhronizira kartice ter matične podatke osebja iz CSV datoteke Kadris/4. pot v DBRECEPC.OSEBJE.',
+      defaultFilterColumn: 'Naziv'
+    },
+    {
+      id: 'lojalnost_shema',
+      match: /^\/moduli\/lojalnost/i,
+      title: 'Lojalnostna shema (LOJALNOSTNA_SHEMA)',
+      hint: 'Uporabnik ureja popuste in e-denar lojalnostne sheme po NIVO1–NIVO4, bonitetnih razredih in tipih lojalnosti.',
+      defaultFilterColumn: 'Naziv'
+    },
+    {
+      id: 'likvidacija_vzorci',
+      match: /^\/moduli\/likvidacija\/vzorci/i,
+      title: 'Likvidacija — Vzorci knjiženja (VZORCI)',
+      hint: 'Uporabnik ureja ali kopira vzorce knjiženja likvidacije prejetih faktur.',
+      defaultFilterColumn: 'Opis'
+    },
+    {
+      id: 'delovni_nalogi',
+      match: /^\/moduli\/delovni-nalogi/i,
+      title: 'Delovni nalogi (DN_GL / DN_VR)',
+      hint: 'Uporabnik ureja delovne naloge in njihove postavke. Za filtriranje tabele uporabi `filtriraj_trenutno_tabelo`.',
+      defaultFilterColumn: 'Naziv'
+    },
+    {
+      id: 'jedilni_listi',
+      match: /^\/moduli\/jedilni-listi/i,
+      title: 'Jedilni listi (JEDILNI_GL / JEDILNI_VR)',
+      hint: 'Uporabnik ureja jedilne liste po STRM in datumu, izvaja polnjenje Od–Do ali izpis internih naročil z granulacijo receptur.',
+      defaultFilterColumn: 'Naziv'
+    },
+    {
       id: 'sifrant_grid',
       match: /^\/sifranti\/([^/?#]+)$/i,
       entityGroup: 1,
@@ -101,7 +185,13 @@ const sifrantiWizardConfig = {
   flows: [
     {
       name: 'Lokalno filtriranje tabele',
-      screens: ['cenik_detail', 'cenik_vr_edit', 'ceniki_list', 'ceniki_aktivni', 'receptura_detail', 'recepture_list', 'sifrant_grid', 'register'],
+      screens: [
+        'cenik_detail', 'cenik_vr_edit', 'ceniki_list', 'ceniki_aktivni',
+        'receptura_detail', 'recepture_list', 'bazen_karte',
+        'mobile_prodajna_mesta', 'mobile_hitre_tipke', 'mobile_web_print', 'mobile_aktivacija',
+        'narocila_storitve', 'boni_slabitev', 'kadris_uvoz', 'lojalnost_shema',
+        'likvidacija_vzorci', 'delovni_nalogi', 'jedilni_listi', 'sifrant_grid', 'register'
+      ],
       instruction: 'Uporabi `filtriraj_trenutno_tabelo` za takojšnji filter brez zapuščanja zaslona in `pocisti_filtre_tabele` za izbris filtra.'
     },
     {

@@ -1,0 +1,652 @@
+<script>
+  function lojalnostShemaPage() {
+    const defaultTip = '<%= String(filters.tipLojalnosti || (dropdowns.tipi[0] ? dropdowns.tipi[0].TIP_LOJALNOSTI : "1")).replace(/'/g, "\\'") %>';
+    const defaultTipNaziv = '<%= String((dropdowns.tipi.find(t => String(t.TIP_LOJALNOSTI) === String(filters.tipLojalnosti || (dropdowns.tipi[0] ? dropdowns.tipi[0].TIP_LOJALNOSTI : "1"))) || {}).NAZIV || "").replace(/'/g, "\\'") %>';
+    const defaultBr = '<%= String(filters.bonitetniRazred || (dropdowns.razredi[0] ? dropdowns.razredi[0].BONITETNI_RAZRED : "1")).replace(/'/g, "\\'") %>';
+    const defaultBrNaziv = '<%= String((dropdowns.razredi.find(b => String(b.BONITETNI_RAZRED) === String(filters.bonitetniRazred || (dropdowns.razredi[0] ? dropdowns.razredi[0].BONITETNI_RAZRED : "1"))) || {}).NAZIV || "").replace(/'/g, "\\'") %>';
+    const defaultNivo = '<%= String(filters.nivoRos || "4").replace(/'/g, "\\'") %>';
+
+    const emptyForm = () => ({
+      _isEdit: '0',
+      _orig_TIP_LOJALNOSTI: '',
+      _orig_NIVOROS: '',
+      _orig_SIFRAROS: '',
+      _orig_BONITETNI_RAZRED: '',
+      _orig_DATUM_VELJA_OD: '',
+      _orig_DATUM_VELJA_DO: '',
+      TIP_LOJALNOSTI: defaultTip || '1',
+      TIP_LOJALNOSTI_NAZIV: defaultTipNaziv,
+      BONITETNI_RAZRED: defaultBr || '1',
+      BONITETNI_RAZRED_NAZIV: defaultBrNaziv,
+      NIVOROS: defaultNivo || '4',
+      SIFRAROS: '',
+      NAZIV_ROS: '',
+      DATUM_VELJA_OD: '<%= filters.datumOd || todayIso %>',
+      DATUM_VELJA_DO: '<%= tomorrowIso %>',
+      PROCENT_POPUSTA: '0.00',
+      PROCENT_BONITETE_EDENAR: '0.00',
+      ZNESEK_ELEMENTA_OD: '0.00',
+      ZNESEK_ELEMENTA_DO: '0.00',
+      NAZIV: defaultBrNaziv,
+      PODJETJE: '',
+      PARTNER_NAZIV: '',
+      ODGOVORNA_OSEBA: '<%= (user && (user.osebaId || user.id)) ? (user.osebaId || user.id) : "" %>',
+      OSEBA_NAZIV: '<%= String((user && (user.naziv || user.name || user.username)) || "").replace(/'/g, "\\'") %>',
+      DATUM_VNOSA_SLO: '',
+      DATUM_ZADNJE_SPREMEMBE_SLO: ''
+    });
+
+    return {
+      modalOpen: false,
+      isEdit: false,
+      fltTip: '<%= String(filters.tipLojalnosti || "").replace(/'/g, "\\'") %>',
+      fltBr: '<%= String(filters.bonitetniRazred || "").replace(/'/g, "\\'") %>',
+      form: emptyForm(),
+
+      markFormDirty() {
+        if (window.RosDirtyGuard) {
+          window.RosDirtyGuard.markDirty(
+            'Na obrazcu lojalnostne sheme imate neshranjene spremembe.',
+            null,
+            this.$refs.lojalnostForm || null
+          );
+        }
+      },
+
+      onNivoChange() {
+        this.form.SIFRAROS = '';
+        this.form.NAZIV_ROS = '';
+        this.markFormDirty();
+      },
+
+      openCreate() {
+        this.isEdit = false;
+        this.form = emptyForm();
+        this.modalOpen = true;
+        if (window.RosDirtyGuard) window.RosDirtyGuard.markClean();
+      },
+
+      openEdit(row) {
+        this.isEdit = true;
+        this.form = {
+          _isEdit: '1',
+          _orig_TIP_LOJALNOSTI: row.TIP_LOJALNOSTI ?? '',
+          _orig_NIVOROS: row.NIVOROS ?? '',
+          _orig_SIFRAROS: row.SIFRAROS ?? '',
+          _orig_BONITETNI_RAZRED: row.BONITETNI_RAZRED ?? '',
+          _orig_DATUM_VELJA_OD: row.DATUM_VELJA_OD_ISO || '',
+          _orig_DATUM_VELJA_DO: row.DATUM_VELJA_DO_ISO || '',
+          TIP_LOJALNOSTI: row.TIP_LOJALNOSTI ?? '',
+          TIP_LOJALNOSTI_NAZIV: row.TIP_LOJALNOSTI_NAZIV || '',
+          BONITETNI_RAZRED: row.BONITETNI_RAZRED ?? '',
+          BONITETNI_RAZRED_NAZIV: row.BONITETNI_RAZRED_NAZIV || '',
+          NIVOROS: String(row.NIVOROS ?? '4'),
+          SIFRAROS: row.SIFRAROS ?? '',
+          NAZIV_ROS: row.NAZIV_ROS || '',
+          DATUM_VELJA_OD: row.DATUM_VELJA_OD_ISO || '',
+          DATUM_VELJA_DO: row.DATUM_VELJA_DO_ISO || '',
+          PROCENT_POPUSTA: Number(row.PROCENT_POPUSTA || 0).toFixed(2),
+          PROCENT_BONITETE_EDENAR: Number(row.PROCENT_BONITETE_EDENAR || 0).toFixed(2),
+          ZNESEK_ELEMENTA_OD: Number(row.ZNESEK_ELEMENTA_OD || 0).toFixed(2),
+          ZNESEK_ELEMENTA_DO: Number(row.ZNESEK_ELEMENTA_DO || 0).toFixed(2),
+          NAZIV: row.NAZIV || '',
+          PODJETJE: row.PODJETJE ?? '',
+          PARTNER_NAZIV: row.PARTNER_NAZIV || '',
+          ODGOVORNA_OSEBA: row.ODGOVORNA_OSEBA ?? '',
+          OSEBA_NAZIV: row.OSEBA_NAZIV || '',
+          DATUM_VNOSA_SLO: row.DATUM_VNOSA_SLO || '',
+          DATUM_ZADNJE_SPREMEMBE_SLO: row.DATUM_ZADNJE_SPREMEMBE_SLO || ''
+        };
+        this.modalOpen = true;
+        if (window.RosDirtyGuard) window.RosDirtyGuard.markClean();
+      },
+
+      closeModal() {
+        const closeNow = () => {
+          this.modalOpen = false;
+          if (window.RosDirtyGuard) window.RosDirtyGuard.markClean();
+        };
+        if (window.RosDirtyGuard && window.RosDirtyGuard.isDirty()) {
+          window.RosDirtyGuard.promptAndProceed(closeNow);
+        } else {
+          closeNow();
+        }
+      },
+
+      openSifraRosLookup() {
+        const nivo = parseInt(this.form.NIVOROS, 10);
+        if (![1, 2, 3, 4].includes(nivo)) {
+          if (window.uiAlert) {
+            window.uiAlert('Najprej izberite Nivo (1, 2, 3 ali 4).', 'Izbira nivoja');
+          }
+          return;
+        }
+        const returnEl = this.$refs.sifraRosInput || null;
+        window.rosOpenF2Lookup({
+          type: 'nivo' + this.form.NIVOROS,
+          title: 'F2 Iskanje — Nivo ' + nivo + ' (Šifra ROS)',
+          returnFocusEl: returnEl,
+          onSelect: (item) => {
+            this.form.SIFRAROS = item.ID ?? item.id ?? '';
+            this.form.NAZIV_ROS = item.NAZIV ?? item.naziv ?? '';
+            this.markFormDirty();
+            this.$nextTick(() => {
+              if (returnEl) returnEl.focus();
+            });
+          }
+        });
+      },
+
+      openLookup(type, target, refName, customTitle) {
+        const returnEl = refName && this.$refs[refName] ? this.$refs[refName] : null;
+        window.rosOpenF2Lookup({
+          type,
+          title: customTitle || undefined,
+          returnFocusEl: returnEl,
+          onSelect: (item) => {
+            const id = item.ID ?? item.id ?? '';
+            const naziv = item.NAZIV ?? item.naziv ?? '';
+            if (target === 'formTip') {
+              this.form.TIP_LOJALNOSTI = id;
+              this.form.TIP_LOJALNOSTI_NAZIV = naziv;
+              this.markFormDirty();
+            } else if (target === 'formBr') {
+              const prevBrNaziv = this.form.BONITETNI_RAZRED_NAZIV;
+              this.form.BONITETNI_RAZRED = id;
+              this.form.BONITETNI_RAZRED_NAZIV = naziv;
+              if (!this.form.NAZIV || this.form.NAZIV === prevBrNaziv) {
+                this.form.NAZIV = String(naziv || '').slice(0, 50);
+              }
+              this.markFormDirty();
+            } else if (target === 'formPartner') {
+              this.form.PODJETJE = id;
+              this.form.PARTNER_NAZIV = naziv;
+              this.markFormDirty();
+            } else if (target === 'formOseba') {
+              this.form.ODGOVORNA_OSEBA = id;
+              this.form.OSEBA_NAZIV = naziv;
+              this.markFormDirty();
+            } else if (target === 'fltTip') {
+              this.fltTip = id;
+            } else if (target === 'fltBr') {
+              this.fltBr = id;
+            }
+            this.$nextTick(() => {
+              if (returnEl) returnEl.focus();
+            });
+          }
+        });
+      }
+    };
+  }
+</script>
+
+<%
+  const exportQs = new URLSearchParams();
+  if (filters.datumOd) exportQs.set('datumOd', filters.datumOd);
+  if (filters.tipLojalnosti) exportQs.set('tipLojalnosti', filters.tipLojalnosti);
+  if (filters.bonitetniRazred) exportQs.set('bonitetniRazred', filters.bonitetniRazred);
+  if (filters.nivoRos) exportQs.set('nivoRos', filters.nivoRos);
+  if (filters.q) exportQs.set('q', filters.q);
+  const hasAnyFilter = Boolean(filters.datumOd || filters.tipLojalnosti || filters.bonitetniRazred || filters.nivoRos || filters.q);
+%>
+
+<div class="max-w-7xl mx-auto px-4 py-4 space-y-4" x-data="lojalnostShemaPage()">
+  <!-- Zgornja orodna vrstica in hitre povezave na šifrante lojalnosti -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" @click="openCreate()"
+              class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
+        + Nov zapis v shemi
+      </button>
+
+      <a href="/moduli/lojalnost/export.csv<%= exportQs.toString() ? '?' + exportQs.toString() : '' %>"
+         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Izvoz CSV
+      </a>
+
+      <span class="hidden sm:inline text-slate-300">|</span>
+
+      <a href="/sifranti/lojalnost-br"
+         class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">
+        🏅 Bonitetni razredi
+      </a>
+      <a href="/sifranti/lojalnost-tip"
+         class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">
+        🎖️ Tipi lojalnosti
+      </a>
+      <a href="/sifranti/lojalnost-natakar"
+         class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">
+        🧑‍🍳 Lojalnost — Natakarji
+      </a>
+    </div>
+
+    <div class="text-xs text-slate-500 font-medium">
+      Prikazanih pravil: <span class="font-bold text-slate-800"><%= rows.length %></span>
+    </div>
+  </div>
+
+  <% if (msg) { %>
+    <div class="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"><%= msg %></div>
+  <% } %>
+  <% if (err) { %>
+    <div class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"><%= err %></div>
+  <% } %>
+
+  <!-- Filter vrstica (FormLoyalnostBrowse Panel1: Velja Od, Nivo 1..4, Bonitetni razred F2, Tip lojalnosti F2, Iskanje) -->
+  <form method="GET" action="/moduli/lojalnost"
+        class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+    <div class="lg:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Velja Od (&ge;)</label>
+      <input type="date" name="datumOd" value="<%= filters.datumOd %>"
+             class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+    </div>
+
+    <div class="lg:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tip lojalnosti (F2)</label>
+      <div class="flex gap-1">
+        <select name="tipLojalnosti" x-model="fltTip" x-ref="fltTipSelect"
+                @keydown.f2.prevent="openLookup('lojalnost-tip', 'fltTip', 'fltTipSelect', 'F2 Iskanje tipa lojalnosti')"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+          <option value="">Vsi tipi</option>
+          <% dropdowns.tipi.forEach(function(t) { %>
+            <option value="<%= t.TIP_LOJALNOSTI %>" <%= String(filters.tipLojalnosti) === String(t.TIP_LOJALNOSTI) ? 'selected' : '' %>>
+              [<%= t.TIP_LOJALNOSTI %>] <%= t.NAZIV %>
+            </option>
+          <% }); %>
+        </select>
+        <button type="button" @click="openLookup('lojalnost-tip', 'fltTip', 'fltTipSelect', 'F2 Iskanje tipa lojalnosti')"
+                class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[11px] font-bold text-blue-700 cursor-pointer">
+          F2
+        </button>
+      </div>
+    </div>
+
+    <div class="lg:col-span-3">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bonitetni razred (F2)</label>
+      <div class="flex gap-1">
+        <select name="bonitetniRazred" x-model="fltBr" x-ref="fltBrSelect"
+                @keydown.f2.prevent="openLookup('lojalnost-br', 'fltBr', 'fltBrSelect', 'F2 Iskanje bonitetnega razreda')"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+          <option value="">Vsi razredi</option>
+          <% dropdowns.razredi.forEach(function(b) { %>
+            <option value="<%= b.BONITETNI_RAZRED %>" <%= String(filters.bonitetniRazred) === String(b.BONITETNI_RAZRED) ? 'selected' : '' %>>
+              [<%= b.BONITETNI_RAZRED %>] <%= b.NAZIV %>
+            </option>
+          <% }); %>
+        </select>
+        <button type="button" @click="openLookup('lojalnost-br', 'fltBr', 'fltBrSelect', 'F2 Iskanje bonitetnega razreda')"
+                class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[11px] font-bold text-blue-700 cursor-pointer">
+          F2
+        </button>
+      </div>
+    </div>
+
+    <div class="lg:col-span-2">
+      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nivo 1–4</label>
+      <select name="nivoRos" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+        <option value="">Vsi nivoji</option>
+        <% dropdowns.nivoOptions.forEach(function(n) { %>
+          <option value="<%= n.value %>" <%= String(filters.nivoRos) === String(n.value) ? 'selected' : '' %>><%= n.label %></option>
+        <% }); %>
+      </select>
+    </div>
+
+    <div class="lg:col-span-3 flex items-end gap-1.5">
+      <div class="flex-1">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskanje (šifra, naziv, partner)</label>
+        <input type="text" name="q" value="<%= filters.q %>" placeholder="Išči..."
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+        Osveži
+      </button>
+      <% if (hasAnyFilter) { %>
+        <a href="/moduli/lojalnost"
+           class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs text-slate-700">
+          ✕
+        </a>
+      <% } %>
+    </div>
+  </form>
+
+  <!-- Pregledna tabela lojalnostne sheme (obvezno data-grid-filter="true") -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200" data-grid-filter="true">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-2.5 py-2 text-left font-semibold w-28">Akcije</th>
+            <th class="px-2.5 py-2 text-left font-semibold">TipL</th>
+            <th class="px-2.5 py-2 text-center font-semibold">Nivo</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Šifra ROS</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Naziv ROS (Nivo 1–4)</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Bonitetni razred</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Velja Od</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Velja Do</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Popust %</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Bon. E %</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Znesek Od</th>
+            <th class="px-2.5 py-2 text-right font-semibold">Znesek Do</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Naziv za račun</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Partner</th>
+            <th class="px-2.5 py-2 text-left font-semibold">Odg. oseba / Spr.</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (!rows.length) { %>
+            <tr>
+              <td colspan="15" class="px-4 py-8 text-center text-slate-400">
+                Ni najdenih zapisov v lojalnostni shemi za izbrane pogoje.
+              </td>
+            </tr>
+          <% } %>
+          <% rows.forEach(function(r) { %>
+            <tr class="hover:bg-blue-50/60 transition-colors">
+              <td class="px-2.5 py-1.5 whitespace-nowrap">
+                <div class="flex items-center gap-1">
+                  <button type="button"
+                          data-row="<%= JSON.stringify(r) %>"
+                          @click="openEdit(JSON.parse($el.dataset.row))"
+                          class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer">
+                    Uredi
+                  </button>
+
+                  <form method="POST" action="/moduli/lojalnost/delete" class="inline"
+                        data-confirm="Ali res želite izbrisati zapis lojalnostne sheme (Tip <%= r.TIP_LOJALNOSTI %>, Nivo <%= r.NIVOROS %> — šifra <%= r.SIFRAROS %>, razred <%= r.BONITETNI_RAZRED %>, <%= r.DATUM_VELJA_OD_SLO %>–<%= r.DATUM_VELJA_DO_SLO %>)?"
+                        data-confirm-title="Brisanje zapisa lojalnostne sheme"
+                        data-confirm-danger="1"
+                        data-confirm-ok="Izbriši">
+                    <input type="hidden" name="TIP_LOJALNOSTI" value="<%= r.TIP_LOJALNOSTI %>" />
+                    <input type="hidden" name="NIVOROS" value="<%= r.NIVOROS %>" />
+                    <input type="hidden" name="SIFRAROS" value="<%= r.SIFRAROS %>" />
+                    <input type="hidden" name="BONITETNI_RAZRED" value="<%= r.BONITETNI_RAZRED %>" />
+                    <input type="hidden" name="DATUM_VELJA_OD" value="<%= r.DATUM_VELJA_OD_ISO %>" />
+                    <input type="hidden" name="DATUM_VELJA_DO" value="<%= r.DATUM_VELJA_DO_ISO %>" />
+                    <input type="hidden" name="_f_datumOd" value="<%= filters.datumOd %>" />
+                    <input type="hidden" name="_f_tipLojalnosti" value="<%= filters.tipLojalnosti %>" />
+                    <input type="hidden" name="_f_bonitetniRazred" value="<%= filters.bonitetniRazred %>" />
+                    <input type="hidden" name="_f_nivoRos" value="<%= filters.nivoRos %>" />
+                    <input type="hidden" name="_f_q" value="<%= filters.q %>" />
+                    <button type="submit"
+                            class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
+                      Briši
+                    </button>
+                  </form>
+                </div>
+              </td>
+
+              <td class="px-2.5 py-1.5 whitespace-nowrap">
+                <span class="font-mono font-bold text-slate-900"><%= r.TIP_LOJALNOSTI %></span>
+                <% if (r.TIP_LOJALNOSTI_NAZIV) { %>
+                  <span class="text-slate-600 ml-1"><%= r.TIP_LOJALNOSTI_NAZIV %></span>
+                <% } %>
+              </td>
+
+              <td class="px-2.5 py-1.5 text-center whitespace-nowrap">
+                <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-mono font-semibold text-[11px]">
+                  Nivo <%= r.NIVOROS %>
+                </span>
+              </td>
+
+              <td class="px-2.5 py-1.5 text-right font-mono font-bold text-slate-900"><%= r.SIFRAROS %></td>
+
+              <td class="px-2.5 py-1.5 font-medium text-slate-900 max-w-[220px] truncate" title="<%= r.NAZIV_ROS %>">
+                <%= r.NAZIV_ROS || '—' %>
+              </td>
+
+              <td class="px-2.5 py-1.5 whitespace-nowrap">
+                <span class="font-mono font-bold text-slate-900"><%= r.BONITETNI_RAZRED %></span>
+                <% if (r.BONITETNI_RAZRED_NAZIV) { %>
+                  <span class="text-slate-600 ml-1"><%= r.BONITETNI_RAZRED_NAZIV %></span>
+                <% } %>
+              </td>
+
+              <td class="px-2.5 py-1.5 whitespace-nowrap font-mono"><%= r.DATUM_VELJA_OD_SLO %></td>
+              <td class="px-2.5 py-1.5 whitespace-nowrap font-mono"><%= r.DATUM_VELJA_DO_SLO %></td>
+
+              <td class="px-2.5 py-1.5 text-right font-mono font-bold <%= r.PROCENT_POPUSTA !== 0 ? 'text-rose-700' : 'text-slate-500' %>">
+                <%= r.PROCENT_POPUSTA.toFixed(2) %>
+              </td>
+
+              <td class="px-2.5 py-1.5 text-right font-mono <%= r.PROCENT_BONITETE_EDENAR !== 0 ? 'font-bold text-emerald-700' : 'text-slate-500' %>">
+                <%= r.PROCENT_BONITETE_EDENAR.toFixed(2) %>
+              </td>
+
+              <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= r.ZNESEK_ELEMENTA_OD.toFixed(2) %></td>
+              <td class="px-2.5 py-1.5 text-right font-mono text-slate-600"><%= r.ZNESEK_ELEMENTA_DO.toFixed(2) %></td>
+
+              <td class="px-2.5 py-1.5 text-slate-700 max-w-[180px] truncate" title="<%= r.NAZIV || '' %>">
+                <%= r.NAZIV || '' %>
+              </td>
+
+              <td class="px-2.5 py-1.5 max-w-[180px] truncate" title="<%= r.PARTNER_NAZIV || '' %>">
+                <% if (r.PODJETJE) { %>
+                  <span class="font-mono font-semibold text-slate-800"><%= r.PODJETJE %></span>
+                  <span class="text-slate-600 ml-1"><%= r.PARTNER_NAZIV %></span>
+                <% } else { %>
+                  <span class="text-slate-300">—</span>
+                <% } %>
+              </td>
+
+              <td class="px-2.5 py-1.5 whitespace-nowrap text-[11px] text-slate-500">
+                <% if (r.OSEBA_NAZIV || r.ODGOVORNA_OSEBA) { %>
+                  <div class="truncate max-w-[140px] text-slate-700" title="<%= r.OSEBA_NAZIV %>"><%= r.OSEBA_NAZIV || ('#' + r.ODGOVORNA_OSEBA) %></div>
+                <% } %>
+                <% if (r.DATUM_ZADNJE_SPREMEMBE_SLO) { %>
+                  <div class="font-mono text-[10px] text-slate-400"><%= r.DATUM_ZADNJE_SPREMEMBE_SLO %></div>
+                <% } %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal za vnos / urejanje vrstice lojalnostne sheme (FormLoyalnostBrowse Panel3) -->
+  <div x-show="modalOpen" x-cloak
+       @keydown.escape.window="if (modalOpen) closeModal()"
+       class="fixed inset-0 z-40 bg-slate-900/55 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-sm font-bold" x-text="isEdit ? 'Urejanje pravila lojalnostne sheme' : 'Nov zapis v lojalnostni shemi'"></h3>
+          <p class="text-[11px] text-slate-300">Dinamični F2 na Šifri ROS avtomatsko odpre NIVO 1, 2, 3 ali 4 glede na izbrani Nivo</p>
+        </div>
+        <button type="button" @click="closeModal()" class="text-slate-300 hover:text-white text-xl leading-none px-1 cursor-pointer">&times;</button>
+      </div>
+
+      <form x-ref="lojalnostForm"
+            method="POST"
+            action="/moduli/lojalnost/save"
+            data-dirty-guard="true"
+            data-dirty-message="Na obrazcu lojalnostne sheme imate neshranjene spremembe. Ali jih želite shraniti ali zavreči?"
+            class="flex-1 overflow-y-auto p-5 space-y-4">
+        <input type="hidden" name="_isEdit" :value="form._isEdit" />
+        <input type="hidden" name="_orig_TIP_LOJALNOSTI" :value="form._orig_TIP_LOJALNOSTI" />
+        <input type="hidden" name="_orig_NIVOROS" :value="form._orig_NIVOROS" />
+        <input type="hidden" name="_orig_SIFRAROS" :value="form._orig_SIFRAROS" />
+        <input type="hidden" name="_orig_BONITETNI_RAZRED" :value="form._orig_BONITETNI_RAZRED" />
+        <input type="hidden" name="_orig_DATUM_VELJA_OD" :value="form._orig_DATUM_VELJA_OD" />
+        <input type="hidden" name="_orig_DATUM_VELJA_DO" :value="form._orig_DATUM_VELJA_DO" />
+
+        <input type="hidden" name="_f_datumOd" value="<%= filters.datumOd %>" />
+        <input type="hidden" name="_f_tipLojalnosti" value="<%= filters.tipLojalnosti %>" />
+        <input type="hidden" name="_f_bonitetniRazred" value="<%= filters.bonitetniRazred %>" />
+        <input type="hidden" name="_f_nivoRos" value="<%= filters.nivoRos %>" />
+        <input type="hidden" name="_f_q" value="<%= filters.q %>" />
+
+        <!-- 1. vrstica: Tip lojalnosti (F2) + Velja Od + Velja Do -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-6">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tip lojalnosti * (F2)</label>
+            <div class="flex gap-1.5">
+              <input type="text" name="TIP_LOJALNOSTI" x-model="form.TIP_LOJALNOSTI" x-ref="tipInput" maxlength="3" required
+                     @keydown.f2.prevent="openLookup('lojalnost-tip', 'formTip', 'tipInput', 'F2 Iskanje tipa lojalnosti')"
+                     class="w-20 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-amber-50/50 font-bold" />
+              <button type="button" @click="openLookup('lojalnost-tip', 'formTip', 'tipInput', 'F2 Iskanje tipa lojalnosti')"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+                F2
+              </button>
+              <input type="text" x-model="form.TIP_LOJALNOSTI_NAZIV" readonly placeholder="Naziv tipa lojalnosti..."
+                     class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+
+          <div class="md:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Velja Od *</label>
+            <input type="date" name="DATUM_VELJA_OD" x-model="form.DATUM_VELJA_OD" required
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-amber-50/50" />
+          </div>
+
+          <div class="md:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Velja Do *</label>
+            <input type="date" name="DATUM_VELJA_DO" x-model="form.DATUM_VELJA_DO" required
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+        </div>
+
+        <!-- 2. vrstica: Bonitetni razred (F2) + Popust % + Bon.E % + Znesek Od / Do -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
+          <div class="md:col-span-5">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bonitetni razred * (F2)</label>
+            <div class="flex gap-1.5">
+              <input type="number" name="BONITETNI_RAZRED" x-model="form.BONITETNI_RAZRED" x-ref="brInput" min="1" required
+                     @keydown.f2.prevent="openLookup('lojalnost-br', 'formBr', 'brInput', 'F2 Iskanje bonitetnega razreda')"
+                     class="w-20 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-amber-50/50 font-bold" />
+              <button type="button" @click="openLookup('lojalnost-br', 'formBr', 'brInput', 'F2 Iskanje bonitetnega razreda')"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+                F2
+              </button>
+              <input type="text" x-model="form.BONITETNI_RAZRED_NAZIV" readonly placeholder="Naziv bonitetnega razreda..."
+                     class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="block text-[11px] font-semibold text-rose-700 mb-1">Popust %</label>
+            <input type="text" name="PROCENT_POPUSTA" x-model="form.PROCENT_POPUSTA"
+                   class="w-full border border-rose-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-rose-800 bg-rose-50/40" />
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bon. E %</label>
+            <input type="text" name="PROCENT_BONITETE_EDENAR" x-model="form.PROCENT_BONITETE_EDENAR"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+          </div>
+
+          <div class="md:col-span-1.5 md:col-span-3 grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Znesek Od</label>
+              <input type="text" name="ZNESEK_ELEMENTA_OD" x-model="form.ZNESEK_ELEMENTA_OD"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Znesek Do</label>
+              <input type="text" name="ZNESEK_ELEMENTA_DO" x-model="form.ZNESEK_ELEMENTA_DO"
+                     class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. vrstica: Nivo 1..4 + Dinamična Šifra ROS (F2 nivo1/nivo2/nivo3/nivo4) -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
+          <div class="md:col-span-4">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nivo 1, 2, 3, 4 (NIVOROS) *</label>
+            <select name="NIVOROS" x-model="form.NIVOROS" @change="onNivoChange()" required
+                    class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-amber-50/50 font-semibold">
+              <% dropdowns.nivoOptions.forEach(function(n) { %>
+                <option value="<%= n.value %>"><%= n.label %></option>
+              <% }); %>
+            </select>
+          </div>
+
+          <div class="md:col-span-8">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">
+              Šifra ROS * (<span class="text-blue-700" x-text="'F2 odpre šifrant NIVO ' + (form.NIVOROS || '4')"></span>)
+            </label>
+            <div class="flex gap-1.5">
+              <input type="number" name="SIFRAROS" x-model="form.SIFRAROS" x-ref="sifraRosInput" min="1" required
+                     @keydown.f2.prevent="openSifraRosLookup()"
+                     class="w-32 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-amber-50/50 font-bold" />
+              <button type="button" @click="openSifraRosLookup()"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+                F2
+              </button>
+              <input type="text" x-model="form.NAZIV_ROS" readonly placeholder="Naziv izbranega nivoja / artikla..."
+                     class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. vrstica: Naziv za račun + Datuma vnosa / spremembe -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
+          <div class="md:col-span-6">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Naziv za račun (max 50)</label>
+            <input type="text" name="NAZIV" x-model="form.NAZIV" maxlength="50"
+                   placeholder="Samodejno iz bonitetnega razreda ali poljubno..."
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+
+          <div class="md:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum vnosa</label>
+            <input type="text" :value="form.DATUM_VNOSA_SLO || '(ob shranjevanju)'" readonly
+                   class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-600" />
+          </div>
+
+          <div class="md:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum spremembe</label>
+            <input type="text" :value="form.DATUM_ZADNJE_SPREMEMBE_SLO || '(samodejno)'" readonly
+                   class="w-full border border-slate-200 bg-slate-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-600" />
+          </div>
+        </div>
+
+        <!-- 5. vrstica: Partner (PODJETJE, F2) + Odgovorna oseba (F2) -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
+          <div class="md:col-span-6">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Partner / Podjetje (opcijsko, F2)</label>
+            <div class="flex gap-1.5">
+              <input type="number" name="PODJETJE" x-model="form.PODJETJE" x-ref="partnerInput"
+                     @keydown.f2.prevent="openLookup('partner', 'formPartner', 'partnerInput', 'F2 Iskanje partnerja')"
+                     class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" @click="openLookup('partner', 'formPartner', 'partnerInput', 'F2 Iskanje partnerja')"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+                F2
+              </button>
+              <input type="text" x-model="form.PARTNER_NAZIV" readonly placeholder="Naziv partnerja..."
+                     class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+
+          <div class="md:col-span-6">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Odgovorna oseba (F2)</label>
+            <div class="flex gap-1.5">
+              <input type="number" name="ODGOVORNA_OSEBA" x-model="form.ODGOVORNA_OSEBA" x-ref="osebaInput"
+                     @keydown.f2.prevent="openLookup('osebje', 'formOseba', 'osebaInput', 'F2 Iskanje osebja')"
+                     class="w-24 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" @click="openLookup('osebje', 'formOseba', 'osebaInput', 'F2 Iskanje osebja')"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer">
+                F2
+              </button>
+              <input type="text" x-model="form.OSEBA_NAZIV" readonly placeholder="Ime in priimek..."
+                     class="flex-1 border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-700" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Gumbi -->
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <button type="button" @click="closeModal()"
+                  class="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+            Prekliči
+          </button>
+          <button type="submit"
+                  class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+            ✓ Shrani v shemo
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

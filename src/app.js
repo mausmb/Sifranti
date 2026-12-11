@@ -11,6 +11,7 @@ const {
   dbManager,
   iniService,
   queryRunner,
+  seqService,
   authMiddleware,
   sessionMiddleware,
   kronologijaService,
@@ -44,6 +45,15 @@ const setupRoutes = require('./routes/setupRoutes');
 const { createNivo4ModuleRoutes } = require('./modules/nivo4/nivo4ModuleRoutes');
 const { createReceptureRoutes } = require('./modules/recepture/receptureRoutes');
 const { createCenikiRoutes } = require('./modules/ceniki/cenikiRoutes');
+const { createBazenRoutes } = require('./modules/bazen/bazenRoutes');
+const { createMobileModuleRoutes } = require('./modules/mobile/mobileModuleRoutes');
+const { createNarocilaStoritveRoutes } = require('./modules/narocila-storitve/narocilaStoritveRoutes');
+const { createBoniSlabitevRoutes } = require('./modules/boni/boniSlabitevRoutes');
+const { createKadrisUvozRoutes } = require('./modules/kadris/kadrisUvozRoutes');
+const { createLojalnostRoutes } = require('./modules/lojalnost/lojalnostRoutes');
+const { createLikvidacijaRoutes } = require('./modules/likvidacija/likvidacijaRoutes');
+const { createDelovniNalogiRoutes } = require('./modules/delovni-nalogi/delovniNalogiRoutes');
+const { createJedilniListiRoutes } = require('./modules/jedilni-listi/jedilniListiRoutes');
 
 function createApp(options = {}) {
   if (!options.skipConfigInit) {
@@ -221,6 +231,15 @@ function createApp(options = {}) {
   app.use('/moduli/nivo4', createNivo4ModuleRoutes());
   app.use('/moduli/recepture', createReceptureRoutes());
   app.use('/moduli/ceniki', createCenikiRoutes());
+  app.use('/moduli/bazen', createBazenRoutes());
+  app.use('/moduli/mobile', createMobileModuleRoutes());
+  app.use('/moduli/narocila-storitve', createNarocilaStoritveRoutes());
+  app.use('/moduli/boni-slabitev', createBoniSlabitevRoutes());
+  app.use('/moduli/kadris-uvoz', createKadrisUvozRoutes());
+  app.use('/moduli/lojalnost', createLojalnostRoutes());
+  app.use('/moduli/likvidacija', createLikvidacijaRoutes());
+  app.use('/moduli/delovni-nalogi', createDelovniNalogiRoutes());
+  app.use('/moduli/jedilni-listi', createJedilniListiRoutes());
 
   // Centralni pogon za vse šifrante (vsi znani šifranti prek @ros/skupni)
   app.get('/sifranti', (_req, res) => res.redirect('/register'));
@@ -265,6 +284,7 @@ function createApp(options = {}) {
   const sifrantiService = rosSkupni.createSharedSifrantiService({
     getDefBySlug: getSifrantBySlug,
     defaultDb: 'GASTRO',
+    seqService,
     logKronologija: kronologijaService.logKronologija
   });
 
