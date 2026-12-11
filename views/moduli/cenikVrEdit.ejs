@@ -427,7 +427,7 @@
       <!-- Datum spremembe -->
       <div class="md:col-span-4">
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum, ura spremembe</label>
-        <input type="date" name="DATUM" x-model="vr.DATUM_ISO"
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM" x-model="vr.DATUM_ISO"
                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
 

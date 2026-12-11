@@ -246,11 +246,26 @@ function createApp(options = {}) {
 
   // Kronologija (dnevnik dogodkov s filtri na gridu)
   app.get('/kronologija', async (req, res) => {
+    const parseAnyDate = (v, endOfDay = false) => {
+      const s = String(v || '').trim();
+      if (!s) return null;
+      let y; let m; let d;
+      const slo = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s);
+      const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+      if (slo) { d = Number(slo[1]); m = Number(slo[2]); y = Number(slo[3]); }
+      else if (iso) { y = Number(iso[1]); m = Number(iso[2]); d = Number(iso[3]); }
+      else return null;
+      return endOfDay ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d, 0, 0, 0);
+    };
+    const fmtSlo = (dt) => `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.${dt.getFullYear()}`;
     const today = new Date();
-    const defOd = new Date(today.getTime() - 30 * 24 * 3600 * 1000).toISOString().slice(0, 10);
-    const defDo = today.toISOString().slice(0, 10);
-    const datumOd = String(req.query.datumOd || defOd).trim();
-    const datumDo = String(req.query.datumDo || defDo).trim();
+    const defOdDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30);
+    const rawOd = String(req.query.datumOd || '').trim();
+    const rawDo = String(req.query.datumDo || '').trim();
+    const dtOd = parseAnyDate(rawOd, false) || defOdDate;
+    const dtDo = parseAnyDate(rawDo, true) || new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
+    const datumOd = fmtSlo(dtOd);
+    const datumDo = fmtSlo(dtDo);
     const q = String(req.query.q || '').trim();
     const projektId = Number(iniService.getParams?.().projektNo || 90);
     let rows = [];
@@ -259,8 +274,8 @@ function createApp(options = {}) {
       const dialect = dbManager.getActiveDialect();
       const binds = { projektId };
       const where = ['K.PROJEKT_ID = :projektId'];
-      if (datumOd) { binds.dtOd = new Date(`${datumOd}T00:00:00`); where.push('K.DATUM_URA >= :dtOd'); }
-      if (datumDo) { binds.dtDo = new Date(`${datumDo}T23:59:59`); where.push('K.DATUM_URA <= :dtDo'); }
+      if (dtOd) { binds.dtOd = dtOd; where.push('K.DATUM_URA >= :dtOd'); }
+      if (dtDo) { binds.dtDo = dtDo; where.push('K.DATUM_URA <= :dtDo'); }
       if (q) { binds.qLike = `%${q}%`; where.push("UPPER(COALESCE(K.OPIS_OPERACIJE, '')) LIKE UPPER(:qLike)"); }
       const sql = dialect.limitQuery(
         `SELECT K.KRONOLOG_AI, K.DATUM_URA, K.OSEBA_ID, K.OBRAT_ID, K.PROJEKT_ID, K.OPIS_OPERACIJE

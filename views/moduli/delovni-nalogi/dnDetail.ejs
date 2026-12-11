@@ -297,12 +297,12 @@
     <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
       <div class="md:col-span-2">
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum od *</label>
-        <input type="date" name="DATUM" value="<%= glava.DATUM_ISO || '' %>" required
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM" value="<%= glava.DATUM_ISO || '' %>" required
                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
       <div class="md:col-span-2">
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum do</label>
-        <input type="date" name="DATUM_DO" value="<%= glava.DATUM_DO_ISO || '' %>"
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM_DO" value="<%= glava.DATUM_DO_ISO || '' %>"
                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
       <div class="md:col-span-1">
@@ -628,12 +628,12 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum od *</label>
-              <input type="date" name="targetDatum" value="<%= glava.DATUM_ISO %>" required
+              <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="targetDatum" value="<%= glava.DATUM_ISO %>" required
                      class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
             </div>
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum do</label>
-              <input type="date" name="targetDatumDo" value="<%= glava.DATUM_DO_ISO %>"
+              <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="targetDatumDo" value="<%= glava.DATUM_DO_ISO %>"
                      class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
             </div>
           </div>

@@ -2,6 +2,9 @@
   const escJs = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
   const isEditing = formMode === 'edit';
   const isFormOpen = formMode === 'edit' || formMode === 'new';
+  const dateQs = filters.useDatum
+    ? ('&useDatum=1&datumOd=' + encodeURIComponent(filters.datumOd || '') + '&datumDo=' + encodeURIComponent(filters.datumDo || ''))
+    : '';
 %>
 <div
   class="max-w-7xl mx-auto px-4 py-4 space-y-4"
@@ -10,6 +13,9 @@
     batchOpen: <%= activePanel === 'batch' ? 'true' : 'false' %>,
     reverzOpen: <%= activePanel === 'reverz' ? 'true' : 'false' %>,
     printRangeOpen: false,
+    fltUseDatum: <%= filters.useDatum ? 'true' : 'false' %>,
+    fltDatumOd: '<%= filters.datumOd || filters.defaultDatumOd || '' %>',
+    fltDatumDo: '<%= filters.datumDo || filters.defaultDatumDo || '' %>',
 
     vrstaKarte: '<%= card.VRSTAKARTE || 1 %>',
     aktiven: '<%= card.AKTIVEN || 2 %>',
@@ -183,7 +189,7 @@
       </button>
 
       <a
-        href="/moduli/bazen/export.csv?vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+        href="/moduli/bazen/export.csv?vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %><%= dateQs %>"
         class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700"
       >
         Izvoz CSV (CP1250)
@@ -195,13 +201,89 @@
     </div>
   </div>
 
+  <!-- Zgornja iskalna / filtrirna vrstica z opcijskim datumskim pogojem DATUM_OD (date-1) in DATUM_DO (date+30) -->
+  <form method="GET" action="/moduli/bazen" class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-2.5">
+    <div class="flex flex-wrap items-end gap-3">
+      <!-- Opcijski datumski pogoj (DATUM_OD .. DATUM_DO) -->
+      <div class="flex flex-wrap items-end gap-2 px-2.5 py-1.5 rounded-lg border transition-colors"
+           :class="fltUseDatum ? 'bg-blue-50/70 border-blue-300' : 'bg-slate-50 border-slate-200'">
+        <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 pb-1.5 pr-1 cursor-pointer select-none"
+               title="Vklopi ali izklopi filtriranje po poljih DATUM_OD in DATUM_DO (privzeto: danes - 1 do danes + 30)">
+          <input type="checkbox" name="useDatum" value="1" x-model="fltUseDatum" class="rounded border-slate-300 text-blue-600 cursor-pointer" />
+          <span>Datumski pogoj</span>
+        </label>
+
+        <div class="w-32">
+          <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 mb-0.5">DATUM_OD (date−1)</label>
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10"
+                 name="datumOd"
+                 x-model="fltDatumOd"
+                 @change="if (fltDatumOd) fltUseDatum = true"
+                 :class="fltUseDatum ? 'border-blue-400 bg-white text-slate-900 font-semibold' : 'border-slate-300 bg-white/80 text-slate-500'"
+                 class="w-full border rounded-lg px-2 py-1 text-xs font-mono" />
+        </div>
+
+        <div class="w-32">
+          <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 mb-0.5">DATUM_DO (date+30)</label>
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10"
+                 name="datumDo"
+                 x-model="fltDatumDo"
+                 @change="if (fltDatumDo) fltUseDatum = true"
+                 :class="fltUseDatum ? 'border-blue-400 bg-white text-slate-900 font-semibold' : 'border-slate-300 bg-white/80 text-slate-500'"
+                 class="w-full border rounded-lg px-2 py-1 text-xs font-mono" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta karte</label>
+        <select name="vrstaKarte" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <option value="0" <%= Number(filters.vrstaKarte || 0) === 0 ? 'selected' : '' %>>0 — Vse vrste</option>
+          <% vrstaKarteOptions.forEach(function(opt) { %>
+            <option value="<%= opt.value %>" <%= Number(filters.vrstaKarte) === Number(opt.value) ? 'selected' : '' %>>
+              <%= opt.value %> — <%= opt.label %>
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aktivnost</label>
+        <select name="aktiven" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          <option value="" <%= !filters.aktiven ? 'selected' : '' %>>Vse</option>
+          <% aktivenOptions.forEach(function(opt) { %>
+            <option value="<%= opt.value %>" <%= String(filters.aktiven) === String(opt.value) ? 'selected' : '' %>>
+              <%= opt.label %>
+            </option>
+          <% }); %>
+        </select>
+      </div>
+
+      <div class="flex-1 min-w-[200px]">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskanje (Karta ID, RFID, Ime, Priimek, Naslov, Ref., Nivo4)</label>
+        <input type="text" name="q" value="<%= filters.q || '' %>" placeholder="Vpišite iskalni niz..."
+               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+          Filtriraj
+        </button>
+        <% if (filters.q || filters.aktiven || Number(filters.vrstaKarte || 0) > 0 || filters.useDatum) { %>
+          <a href="/moduli/bazen" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs text-slate-700">
+            Počisti
+          </a>
+        <% } %>
+      </div>
+    </div>
+  </form>
+
   <!-- Hitri filtri po vrsti karte (Vse, Časovna=1, Zaposleni=2, Serijska=3, Abonma=5, Enkratna=4) -->
   <div class="flex flex-wrap items-center gap-1.5">
     <% vrstaKarteTabs.forEach(function(tab) {
       const activeTab = Number(filters.vrstaKarte || 0) === Number(tab.value);
     %>
       <a
-        href="/moduli/bazen?vrstaKarte=<%= tab.value %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+        href="/moduli/bazen?vrstaKarte=<%= tab.value %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %><%= dateQs %>"
         class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors <%= activeTab ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' %>"
       >
         <%= tab.label %><%= tab.value > 0 ? ' (' + tab.value + ')' : '' %>
@@ -312,12 +394,12 @@
     <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
       <div class="md:col-span-2">
         <label class="block text-[11px] font-semibold text-slate-700 mb-1">OD datum *</label>
-        <input type="date" name="datumOd" value="<%= batchDefaults.datumOd %>" required
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumOd" value="<%= batchDefaults.datumOd %>" required
                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
       <div class="md:col-span-2">
         <label class="block text-[11px] font-semibold text-slate-700 mb-1">DO datum *</label>
-        <input type="date" name="datumDo" value="<%= batchDefaults.datumDo %>" required
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumDo" value="<%= batchDefaults.datumDo %>" required
                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
 
@@ -447,6 +529,9 @@
     <input type="hidden" name="_filterVrstaKarte" value="<%= filters.vrstaKarte || 0 %>" />
     <input type="hidden" name="_filterAktiven" value="<%= filters.aktiven || '' %>" />
     <input type="hidden" name="_filterQ" value="<%= filters.q || '' %>" />
+    <input type="hidden" name="_filterUseDatum" value="<%= filters.useDatum ? '1' : '' %>" />
+    <input type="hidden" name="_filterDatumOd" value="<%= filters.datumOd || '' %>" />
+    <input type="hidden" name="_filterDatumDo" value="<%= filters.datumDo || '' %>" />
     <input type="hidden" name="slikaBase64" :value="slikaBase64" />
     <input type="hidden" name="clearSlika" :value="clearSlika" />
 
@@ -471,7 +556,7 @@
         <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer">
           ✓ Shrani karto
         </button>
-        <a href="/moduli/bazen?vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+        <a href="/moduli/bazen?vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %><%= dateQs %>"
            class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
           ✕ Zapri urejanje
         </a>
@@ -525,12 +610,12 @@
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum OD *</label>
-            <input type="date" name="DATUM_OD" value="<%= card.DATUM_OD_ISO || '' %>" required
+            <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM_OD" value="<%= card.DATUM_OD_ISO || '' %>" required
                    class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
           </div>
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum DO *</label>
-            <input type="date" name="DATUM_DO" value="<%= card.DATUM_DO_ISO || '' %>" required
+            <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM_DO" value="<%= card.DATUM_DO_ISO || '' %>" required
                    class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
           </div>
           <div class="sm:col-span-5">
@@ -643,9 +728,9 @@
           </div>
 
           <div class="sm:col-span-2">
-            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum aktivacije</label>
-            <input type="datetime-local" name="DATUM_AKTIVACIJE" value="<%= card.DATUM_AKTIVACIJE_ISO || '' %>"
-                   class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum aktivacije (dd.mm.yyyy HH:mm)</label>
+            <input type="text" name="DATUM_AKTIVACIJE" value="<%= card.DATUM_AKTIVACIJE_SLO || '' %>" placeholder="dd.mm.yyyy HH:mm:ss" maxlength="19"
+                   class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white" />
           </div>
 
           <div class="sm:col-span-4">
@@ -695,50 +780,6 @@
     </div>
   </form>
 
-  <!-- Iskalna / filtrirna vrstica (pnlIskanje) -->
-  <form method="GET" action="/moduli/bazen" class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-end gap-3">
-    <div>
-      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vrsta karte</label>
-      <select name="vrstaKarte" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
-        <option value="0" <%= Number(filters.vrstaKarte || 0) === 0 ? 'selected' : '' %>>0 — Vse vrste</option>
-        <% vrstaKarteOptions.forEach(function(opt) { %>
-          <option value="<%= opt.value %>" <%= Number(filters.vrstaKarte) === Number(opt.value) ? 'selected' : '' %>>
-            <%= opt.value %> — <%= opt.label %>
-          </option>
-        <% }); %>
-      </select>
-    </div>
-
-    <div>
-      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aktivnost</label>
-      <select name="aktiven" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
-        <option value="" <%= !filters.aktiven ? 'selected' : '' %>>Vse</option>
-        <% aktivenOptions.forEach(function(opt) { %>
-          <option value="<%= opt.value %>" <%= String(filters.aktiven) === String(opt.value) ? 'selected' : '' %>>
-            <%= opt.label %>
-          </option>
-        <% }); %>
-      </select>
-    </div>
-
-    <div class="flex-1 min-w-[240px]">
-      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Iskanje (Karta ID, RFID, Ime, Priimek, Naslov, Ref., Nivo4)</label>
-      <input type="text" name="q" value="<%= filters.q || '' %>" placeholder="Vpišite iskalni niz..."
-             class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
-    </div>
-
-    <div class="flex items-center gap-2">
-      <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
-        Iskanje
-      </button>
-      <% if (filters.q || filters.aktiven || Number(filters.vrstaKarte || 0) > 0) { %>
-        <a href="/moduli/bazen" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs text-slate-700">
-          Počisti
-        </a>
-      <% } %>
-    </div>
-  </form>
-
   <!-- Tabela bazenskih kart (grd1 — obvezno data-grid-filter="true") -->
   <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
     <div class="overflow-x-auto">
@@ -775,7 +816,7 @@
               <td class="px-2.5 py-1.5 whitespace-nowrap">
                 <div class="flex items-center gap-1">
                   <a
-                    href="/moduli/bazen?editId=<%= r.BKARTA_ID %>&vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %>"
+                    href="/moduli/bazen?editId=<%= r.BKARTA_ID %>&vrstaKarte=<%= filters.vrstaKarte || 0 %>&aktiven=<%= encodeURIComponent(filters.aktiven || '') %>&q=<%= encodeURIComponent(filters.q || '') %><%= dateQs %>"
                     class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold"
                   >
                     Uredi
@@ -802,6 +843,9 @@
                     <input type="hidden" name="_filterVrstaKarte" value="<%= filters.vrstaKarte || 0 %>" />
                     <input type="hidden" name="_filterAktiven" value="<%= filters.aktiven || '' %>" />
                     <input type="hidden" name="_filterQ" value="<%= filters.q || '' %>" />
+                    <input type="hidden" name="_filterUseDatum" value="<%= filters.useDatum ? '1' : '' %>" />
+                    <input type="hidden" name="_filterDatumOd" value="<%= filters.datumOd || '' %>" />
+                    <input type="hidden" name="_filterDatumDo" value="<%= filters.datumDo || '' %>" />
                     <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-semibold cursor-pointer">
                       Briši
                     </button>

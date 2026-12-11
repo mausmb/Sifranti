@@ -353,6 +353,12 @@ test('7. Vse EJS predloge (Sifranti + @ros/skupni) se uspešno prevedejo brez si
           false,
           `Lokalni F2 modal v ${file} ni dovoljen — uporabi skupni window.rosOpenF2Lookup`
         );
+        // Stroga prepoved nativnih <input type="date"> in <input type="datetime-local"> — obvezna EU maska dd.mm.yyyy (data-ros-date="true")
+        assert.equal(
+          /<input\b[^>]*\btype=["'](?:date|datetime-local)["']/i.test(src),
+          false,
+          `Prepovedan <input type="date|datetime-local"> v ${file} — uporabi <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10">`
+        );
       }
       count += 1;
     }

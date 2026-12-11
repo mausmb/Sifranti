@@ -20,11 +20,11 @@
   <form method="GET" action="/kronologija" class="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 flex flex-wrap items-end gap-3 text-xs">
     <div>
       <label class="block font-semibold text-slate-600 mb-1">Datum od</label>
-      <input type="date" name="datumOd" value="<%= filters.datumOd %>" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono bg-blue-50/30" />
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumOd" value="<%= filters.datumOd %>" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono bg-blue-50/30" />
     </div>
     <div>
       <label class="block font-semibold text-slate-600 mb-1">Datum do</label>
-      <input type="date" name="datumDo" value="<%= filters.datumDo %>" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumDo" value="<%= filters.datumDo %>" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
     </div>
     <div class="flex-1 min-w-[220px]">
       <label class="block font-semibold text-slate-600 mb-1">Iskanje po opisu</label>

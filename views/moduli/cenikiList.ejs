@@ -37,7 +37,7 @@
     <% if (mode === 'active') { %>
       <div>
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aktivni na datum</label>
-        <input type="date" name="datum" value="<%= datumIso %>"
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datum" value="<%= datumIso %>"
                class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
     <% } %>

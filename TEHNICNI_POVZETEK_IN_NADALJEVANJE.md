@@ -146,3 +146,9 @@ Set-Location "C:\GeminiCli\Sifranti"; npm test
 # 3. Lokalni razvojni zagon (http://localhost:3030)
 C:\GeminiCli\Sifranti\dev_sifranti.bat
 ```
+
+
+## 7. Obvezno pravilo za datumske maske (`dd.mm.yyyy` — posodobitev 11.12.2026)
+* V celotni aplikaciji **ROS Šifranti** (vseh 17 modulskih pogledov + skupni `@ros/skupni` `sharedIndex.ejs`) so vsa datumska vnosna polja poenotena na EU masko **`dd.mm.yyyy`** z vključenim skupnim koledarčkom **`/vendor/ros-date-input.js`** (`<input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10">`).
+* Uporaba `<input type="date">` in `<input type="datetime-local">` je trajno prepovedana in samodejno blokirana s testom #7 v `tests/verify-sifranti-app.test.js`.
+* Pravilo je trajno zapisano tudi v `C:\GeminiCli\RosWebApps\SKILLS.md` in `C:\GeminiCli\ros-node-shared\UI_STANDARDI.md`.

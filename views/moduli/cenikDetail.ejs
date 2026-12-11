@@ -97,7 +97,7 @@
       <!-- Datum -->
       <div class="md:col-span-2">
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum *</label>
-        <input type="date" name="DATUM" value="<%= glava.DATUM_ISO || '' %>" required
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM" value="<%= glava.DATUM_ISO || '' %>" required
                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
 
@@ -294,7 +294,7 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nov datum *</label>
-              <input type="date" name="targetDatum" value="<%= glava.DATUM_ISO %>" required class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+              <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="targetDatum" value="<%= glava.DATUM_ISO %>" required class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
             </div>
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nov naziv * (max 20)</label>

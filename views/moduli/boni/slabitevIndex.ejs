@@ -61,12 +61,12 @@
         <input type="hidden" name="tab" :value="tab === 'simulacija' ? 'saldo' : tab" />
         <div>
           <label class="block text-[11px] font-semibold text-slate-600 mb-1">Obdobje izdaje bonov Od *</label>
-          <input type="date" name="datumOd" x-model="datumOd" required
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumOd" x-model="datumOd" required
                  class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white font-mono" />
         </div>
         <div>
           <label class="block text-[11px] font-semibold text-slate-600 mb-1">Obdobje izdaje bonov Do *</label>
-          <input type="date" name="datumDo" x-model="datumDo" required
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumDo" x-model="datumDo" required
                  class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white font-mono" />
         </div>
         <div>

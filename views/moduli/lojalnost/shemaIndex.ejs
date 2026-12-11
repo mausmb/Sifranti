@@ -238,7 +238,7 @@
         class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
     <div class="lg:col-span-2">
       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Velja Od (&ge;)</label>
-      <input type="date" name="datumOd" value="<%= filters.datumOd %>"
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumOd" value="<%= filters.datumOd %>"
              class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
     </div>
 
@@ -496,13 +496,13 @@
 
           <div class="md:col-span-3">
             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Velja Od *</label>
-            <input type="date" name="DATUM_VELJA_OD" x-model="form.DATUM_VELJA_OD" required
+            <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM_VELJA_OD" x-model="form.DATUM_VELJA_OD" required
                    class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-amber-50/50" />
           </div>
 
           <div class="md:col-span-3">
             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Velja Do *</label>
-            <input type="date" name="DATUM_VELJA_DO" x-model="form.DATUM_VELJA_DO" required
+            <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM_VELJA_DO" x-model="form.DATUM_VELJA_DO" required
                    class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
           </div>
         </div>

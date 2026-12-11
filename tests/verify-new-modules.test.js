@@ -102,6 +102,13 @@ test('2. Sklop 1 — Bazen (FormBazenKarte): validacija, paketno generiranje ser
   const svg = bazenService.buildCode128Svg('998101');
   assert.match(svg, /<svg\b/);
   assert.match(svg, /<rect\b/);
+
+  // Opcijski datumski filter: privzeto DATUM_OD = date - 1, DATUM_DO = date + 30
+  const defDates = bazenService.buildDefaultBazenDateFilter(new Date(2026, 11, 11)); // 11.12.2026
+  assert.equal(defDates.datumOdIso, '2026-12-10');
+  assert.equal(defDates.datumDoIso, '2027-01-10');
+  assert.equal(defDates.datumOdSlo, '10.12.2026');
+  assert.equal(defDates.datumDoSlo, '10.01.2027');
 });
 
 test('3. Sklop 2 — Mobile: MOBINI JSON parser/serializer, F7 brisanje ključa, paleta barv HT in Oracle/MSSQL verzije', () => {

@@ -517,7 +517,7 @@
 
           <div class="md:col-span-3">
             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum</label>
-            <input type="date" name="DATUM" x-model="form.DATUM"
+            <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM" x-model="form.DATUM"
                    class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
           </div>
         </div>

@@ -98,12 +98,12 @@
 
     <div class="md:col-span-2">
       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum od *</label>
-      <input type="date" name="datumOd" value="<%= filters.datumOd %>" required
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumOd" value="<%= filters.datumOd %>" required
              class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
     </div>
     <div class="md:col-span-2">
       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum do *</label>
-      <input type="date" name="datumDo" value="<%= filters.datumDo %>" required
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumDo" value="<%= filters.datumDo %>" required
              class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
     </div>
 

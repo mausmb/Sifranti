@@ -24,16 +24,47 @@ function sendCp1250Csv(res, { filename, headers, rows }) {
   return res.send(buf);
 }
 
-function buildFilterQuery({ vrstaKarte = 0, aktiven = '', q = '', editId = '', isNew = false, panel = '' } = {}) {
+function buildFilterQuery({
+  vrstaKarte = 0,
+  aktiven = '',
+  q = '',
+  useDatum = false,
+  datumOd = '',
+  datumDo = '',
+  editId = '',
+  isNew = false,
+  panel = ''
+} = {}) {
   const params = new URLSearchParams();
   if (Number(vrstaKarte) > 0) params.set('vrstaKarte', String(vrstaKarte));
   if (aktiven !== '' && aktiven !== null && aktiven !== undefined) params.set('aktiven', String(aktiven));
   if (q) params.set('q', String(q));
+  if (useDatum) {
+    params.set('useDatum', '1');
+    if (datumOd) params.set('datumOd', String(datumOd));
+    if (datumDo) params.set('datumDo', String(datumDo));
+  }
   if (editId) params.set('editId', String(editId));
   if (isNew) params.set('new', '1');
   if (panel) params.set('panel', String(panel));
   const qs = params.toString();
   return qs ? `?${qs}` : '';
+}
+
+function resolveBazenDateFilterFromQuery(query = {}, now = new Date()) {
+  const defaults = bazenService.buildDefaultBazenDateFilter(now);
+  const useDatum = query.useDatum === '1' || query.useDatum === 'true' || query.useDatum === true;
+  const rawOd = query.datumOd !== undefined ? String(query.datumOd).trim() : defaults.datumOdIso;
+  const rawDo = query.datumDo !== undefined ? String(query.datumDo).trim() : defaults.datumDoIso;
+  const parsedOd = bazenService.toDateOnly(rawOd);
+  const parsedDo = bazenService.toDateOnly(rawDo);
+  return {
+    useDatum,
+    datumOd: rawOd === '' ? '' : (parsedOd ? bazenService.formatIsoDate(parsedOd) : defaults.datumOdIso),
+    datumDo: rawDo === '' ? '' : (parsedDo ? bazenService.formatIsoDate(parsedDo) : defaults.datumDoIso),
+    defaultDatumOd: defaults.datumOdIso,
+    defaultDatumDo: defaults.datumDoIso
+  };
 }
 
 function createBazenRoutes() {
@@ -42,15 +73,25 @@ function createBazenRoutes() {
   // 1. Seznam in urejanje bazenskih kart (FormBazenKarte)
   router.get('/', async (req, res, next) => {
     try {
+      const now = new Date();
       const vrstaKarte = bazenService.toInt(req.query.vrstaKarte, 0);
       const aktiven = String(req.query.aktiven || '').trim();
       const q = String(req.query.q || '').trim();
+      const dateFilter = resolveBazenDateFilterFromQuery(req.query, now);
       const editId = bazenService.toInt(req.query.editId, 0);
       const isNew = req.query.new === '1';
       const activePanel = String(req.query.panel || '').trim();
 
       const [rows, nextBkartaId, nextSerijskaId] = await Promise.all([
-        bazenService.listBazenKarte({ vrstaKarte, aktiven, q, limit: 500 }),
+        bazenService.listBazenKarte({
+          vrstaKarte,
+          aktiven,
+          q,
+          useDatum: dateFilter.useDatum,
+          datumOd: dateFilter.datumOd,
+          datumDo: dateFilter.datumDo,
+          limit: 500
+        }),
         bazenService.getNextBkartaId({ vrstaKarte: vrstaKarte > 0 ? vrstaKarte : 1 }),
         bazenService.getNextBkartaId({ vrstaKarte: 3 })
       ]);
@@ -90,7 +131,16 @@ function createBazenRoutes() {
       res.render('moduli/bazen/bazenIndex', {
         title: 'Bazenske karte (BAZENKARTE)',
         rows,
-        filters: { vrstaKarte, aktiven, q },
+        filters: {
+          vrstaKarte,
+          aktiven,
+          q,
+          useDatum: dateFilter.useDatum,
+          datumOd: dateFilter.datumOd,
+          datumDo: dateFilter.datumDo,
+          defaultDatumOd: dateFilter.defaultDatumOd,
+          defaultDatumDo: dateFilter.defaultDatumDo
+        },
         formMode,
         activePanel,
         card: currentCard,
@@ -128,8 +178,17 @@ function createBazenRoutes() {
       const vrstaKarte = bazenService.toInt(req.query.vrstaKarte, 0);
       const aktiven = String(req.query.aktiven || '').trim();
       const q = String(req.query.q || '').trim();
+      const dateFilter = resolveBazenDateFilterFromQuery(req.query, new Date());
 
-      const rows = await bazenService.listBazenKarte({ vrstaKarte, aktiven, q, limit: 5000 });
+      const rows = await bazenService.listBazenKarte({
+        vrstaKarte,
+        aktiven,
+        q,
+        useDatum: dateFilter.useDatum,
+        datumOd: dateFilter.datumOd,
+        datumDo: dateFilter.datumDo,
+        limit: 5000
+      });
       const headers = [
         'BKARTA_ID',
         'VRSTAKARTE',
@@ -258,6 +317,9 @@ function createBazenRoutes() {
       const filterVk = bazenService.toInt(req.body._filterVrstaKarte, 0);
       const filterAkt = String(req.body._filterAktiven || '').trim();
       const filterQ = String(req.body._filterQ || '').trim();
+      const filterUseDatum = req.body._filterUseDatum === '1';
+      const filterDatumOd = String(req.body._filterDatumOd || '').trim();
+      const filterDatumDo = String(req.body._filterDatumDo || '').trim();
 
       if (!out.ok) {
         const origId = bazenService.toInt(req.body._origBkartaId, 0);
@@ -265,6 +327,9 @@ function createBazenRoutes() {
           vrstaKarte: filterVk,
           aktiven: filterAkt,
           q: filterQ,
+          useDatum: filterUseDatum,
+          datumOd: filterDatumOd,
+          datumDo: filterDatumDo,
           editId: origId > 0 ? origId : '',
           isNew: origId <= 0
         });
@@ -277,6 +342,9 @@ function createBazenRoutes() {
         vrstaKarte: filterVk,
         aktiven: filterAkt,
         q: filterQ,
+        useDatum: filterUseDatum,
+        datumOd: filterDatumOd,
+        datumDo: filterDatumDo,
         editId: out.bkartaId
       });
       const sep = qs ? '&' : '?';
@@ -296,7 +364,10 @@ function createBazenRoutes() {
       const qs = buildFilterQuery({
         vrstaKarte: req.body._filterVrstaKarte,
         aktiven: req.body._filterAktiven,
-        q: req.body._filterQ
+        q: req.body._filterQ,
+        useDatum: req.body._filterUseDatum === '1',
+        datumOd: req.body._filterDatumOd,
+        datumDo: req.body._filterDatumDo
       });
       const sep = qs ? '&' : '?';
       if (!out.ok) {

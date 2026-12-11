@@ -84,7 +84,7 @@
     </div>
     <div class="md:col-span-2">
       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum jedilnika</label>
-      <input type="date" name="datum" value="<%= filters.datum %>"
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datum" value="<%= filters.datum %>"
              class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
     </div>
     <div class="md:col-span-2 flex items-center pb-1.5">
@@ -208,7 +208,7 @@
         </div>
         <div>
           <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ciljni datum *</label>
-          <input type="date" name="targetDatum" x-model="copyTargetDatum" required
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="targetDatum" x-model="copyTargetDatum" required
                  class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
         </div>
         <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">

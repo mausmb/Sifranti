@@ -100,12 +100,12 @@
         </div>
         <div class="md:col-span-3">
           <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izvor od *</label>
-          <input type="date" name="izvorOd" value="<%= defaults.izvorOd %>"
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="izvorOd" value="<%= defaults.izvorOd %>"
                  class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
         </div>
         <div class="md:col-span-3">
           <label class="block text-[11px] font-semibold text-slate-600 mb-1">Izvor do</label>
-          <input type="date" name="izvorDo" value="<%= defaults.izvorDo %>"
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="izvorDo" value="<%= defaults.izvorDo %>"
                  class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
         </div>
       </div>
@@ -129,12 +129,12 @@
         </div>
         <div class="md:col-span-3">
           <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum od *</label>
-          <input type="date" name="datumOd" value="<%= defaults.datumOd %>" required
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumOd" value="<%= defaults.datumOd %>" required
                  class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
         </div>
         <div class="md:col-span-3">
           <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum do *</label>
-          <input type="date" name="datumDo" value="<%= defaults.datumDo %>" required
+          <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumDo" value="<%= defaults.datumDo %>" required
                  class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
         </div>
       </div>

@@ -57,13 +57,21 @@
 
     recalcDokdaj() {
       if (!this.datum) return;
-      const parts = String(this.datum).split('-').map(Number);
-      if (parts.length !== 3) return;
-      const dt = new Date(parts[0], parts[1] - 1, parts[2] + (parseInt(this.dni, 10) || 0));
-      const y = dt.getFullYear();
-      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const addDays = parseInt(this.dni, 10) || 0;
+      if (window.RosDate && typeof window.RosDate.addDaysSlo === 'function') {
+        const res = window.RosDate.addDaysSlo(this.datum, addDays);
+        if (res) { this.datumDokdaj = res; return; }
+      }
+      const s = String(this.datum).trim();
+      let dt = null;
+      const slo = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s);
+      const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+      if (slo) dt = new Date(Number(slo[3]), Number(slo[2]) - 1, Number(slo[1]) + addDays);
+      else if (iso) dt = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]) + addDays);
+      if (!dt || Number.isNaN(dt.getTime())) return;
       const d = String(dt.getDate()).padStart(2, '0');
-      this.datumDokdaj = y + '-' + m + '-' + d;
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      this.datumDokdaj = d + '.' + m + '.' + dt.getFullYear();
     },
 
     async fetchPartnerEmail(pId) {
@@ -319,7 +327,7 @@
       </div>
       <div class="md:col-span-2">
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Datum *</label>
-        <input type="date" name="DATUM" x-model="datum" @change="recalcDokdaj()" required
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM" x-model="datum" @change="recalcDokdaj()" required
                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
       <div class="md:col-span-1">
@@ -329,7 +337,7 @@
       </div>
       <div class="md:col-span-2">
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Rok dobave (Do kdaj)</label>
-        <input type="date" name="DATUM_DOKDAJ" x-model="datumDokdaj"
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="DATUM_DOKDAJ" x-model="datumDokdaj"
                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
       <div class="md:col-span-1">

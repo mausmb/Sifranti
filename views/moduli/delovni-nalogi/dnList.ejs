@@ -56,17 +56,17 @@
         class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
     <div class="md:col-span-2">
       <label class="block text-[11px] font-semibold text-slate-600 mb-1" title="Aktivni na izbrani dan (:DatOd med DATUM-1 in DATUM_DO+1)">Aktivni na dan</label>
-      <input type="date" name="datOd" value="<%= filters.datOd %>"
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datOd" value="<%= filters.datOd %>"
              class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
     </div>
     <div class="md:col-span-2">
       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Obdobje od</label>
-      <input type="date" name="datumOd" value="<%= filters.datumOd %>"
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumOd" value="<%= filters.datumOd %>"
              class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
     </div>
     <div class="md:col-span-2">
       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Obdobje do</label>
-      <input type="date" name="datumDo" value="<%= filters.datumDo %>"
+      <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumDo" value="<%= filters.datumDo %>"
              class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
     </div>
     <div class="md:col-span-1">

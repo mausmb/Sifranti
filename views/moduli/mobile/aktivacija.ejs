@@ -162,7 +162,7 @@
       <input type="hidden" name="mode" value="<%= mode %>" />
       <div>
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pregled prijav v kronologiji od datuma</label>
-        <input type="date" name="datumOd" value="<%= datumOd %>" required
+        <input type="text" data-ros-date="true" placeholder="dd.mm.yyyy" maxlength="10" name="datumOd" value="<%= datumOd %>" required
                class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
       </div>
       <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">

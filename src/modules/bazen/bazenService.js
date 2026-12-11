@@ -48,6 +48,17 @@ function toDateTime(val) {
   if (!val) return null;
   if (val instanceof Date && !Number.isNaN(val.getTime())) return val;
   const s = String(val).trim();
+  const sloDt = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  if (sloDt) {
+    return new Date(
+      Number(sloDt[3]),
+      Number(sloDt[2]) - 1,
+      Number(sloDt[1]),
+      Number(sloDt[4] || 0),
+      Number(sloDt[5] || 0),
+      Number(sloDt[6] || 0)
+    );
+  }
   const isoDt = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
   if (isoDt) {
     return new Date(
@@ -203,6 +214,9 @@ function buildDefaultBazenKarta({ vrstaKarte = 1, nextBkartaId = '', user = null
     KORISCENO: 1,
     DATUM_OD_ISO: formatIsoDate(datumOd),
     DATUM_DO_ISO: formatIsoDate(datumDo),
+    DATUM_OD_SLO: formatSloDate(datumOd),
+    DATUM_DO_SLO: formatSloDate(datumDo),
+    DATUM_AKTIVACIJE_SLO: formatSloDateTime(now),
     NIVO4_ID: effRules.bazenDefaultNivo4Id > 0 ? effRules.bazenDefaultNivo4Id : '',
     NIVO4_NAZIV: '',
     KOLICINA: 1,
@@ -612,10 +626,35 @@ async function getNextBkartaId({ vrstaKarte = null } = {}) {
 }
 
 /**
- * Seznam bazenskih kart s filtriranjem po VRSTAKARTE, AKTIVEN in iskalnem nizu `q`
+ * Privzeti opcijski datumski filter za pregled bazenskih kart:
+ * DATUM_OD = danes - 1 dan, DATUM_DO = danes + 30 dni.
+ */
+function buildDefaultBazenDateFilter(now = new Date()) {
+  const base = toDateOnly(now) || toDateOnly(new Date());
+  const defaultOd = addDays(base, -1);
+  const defaultDo = addDays(base, 30);
+  return {
+    datumOdIso: formatIsoDate(defaultOd),
+    datumDoIso: formatIsoDate(defaultDo),
+    datumOdSlo: formatSloDate(defaultOd),
+    datumDoSlo: formatSloDate(defaultDo)
+  };
+}
+
+/**
+ * Seznam bazenskih kart s filtriranjem po VRSTAKARTE, AKTIVEN, opcijskem datumskem pogoju
+ * (DATUM_OD / DATUM_DO) in iskalnem nizu `q`
  * (BKARTA_ID, RFID, IME, PRIIMEK, NASLOV, REFERENCA_AKTIVACIJE, NIVO4.NAZIV, NACPLAC.NAZIV).
  */
-async function listBazenKarte({ vrstaKarte = 0, aktiven = '', q = '', limit = 500 } = {}) {
+async function listBazenKarte({
+  vrstaKarte = 0,
+  aktiven = '',
+  q = '',
+  useDatum = false,
+  datumOd = '',
+  datumDo = '',
+  limit = 500
+} = {}) {
   const dialect = dbManager.getActiveDialect('GASTRO');
   const binds = {};
   const where = ['1=1'];
@@ -630,6 +669,20 @@ async function listBazenKarte({ vrstaKarte = 0, aktiven = '', q = '', limit = 50
   if (akt === 1 || akt === 2) {
     binds.aktiven = akt;
     where.push('A.AKTIVEN = :aktiven');
+  }
+
+  if (useDatum) {
+    const dtOd = toDateOnly(datumOd);
+    const dtDo = toDateOnly(datumDo);
+    if (dtOd) {
+      binds.datumOd = dtOd;
+      where.push('A.DATUM_OD >= :datumOd');
+    }
+    if (dtDo) {
+      // Upošteva celoten končni dan (vključno z urami/minutami v Oracle DATE stolpcu DATUM_DO)
+      binds.datumDoNext = addDays(dtDo, 1);
+      where.push('A.DATUM_DO < :datumDoNext');
+    }
   }
 
   const cleanQ = String(q || '').trim();
@@ -1247,6 +1300,7 @@ module.exports = {
   getVrstaKarteLabel,
   getAktivenLabel,
   getBazenIniRules,
+  buildDefaultBazenDateFilter,
   buildDefaultBazenKarta,
   validateBazenKarta,
   buildBatchCardIds,
