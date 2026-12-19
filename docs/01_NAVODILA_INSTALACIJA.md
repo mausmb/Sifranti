@@ -20,7 +20,7 @@ Centralna spletna aplikacija za enotno urejanje vseh 58+ šifrantov ROS sistema 
 
 1. Klonirajte repozitorij in namestite pakete:
    ```powershell
-   git clone https://github.com/mausmb/Sifranti.git C:\GeminiCli\Sifranti
+   git clone https://github.com/ros-d-o-o/Sifranti.git C:\GeminiCli\Sifranti
    cd C:\GeminiCli\Sifranti
    npm install
    ```

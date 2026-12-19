@@ -314,7 +314,17 @@ function createApp(options = {}) {
     }).catch(() => {});
   };
 
-  const sifrantiAiTools = getSifrantiAiTools({ sifrantiService });
+  const sifrantiTutorialDocsDirs = [path.resolve(__dirname, '..', 'docs', 'navodila', 'sifranti')];
+  const roskasaTutorialDocsDirs = [path.resolve(__dirname, '..', 'docs', 'navodila', 'roskasa')];
+  const sifrantiWizard = rosAiAssistant.createAiWizardEngine(sifrantiWizardConfig);
+  const sifrantiAiTools = [
+    ...getSifrantiAiTools({ sifrantiService }),
+    ...rosAiAssistant.createTutorialAiTools({
+      docsDirs: sifrantiTutorialDocsDirs,
+      appName: 'ROS Web Šifranti',
+      matchScreenFn: sifrantiWizard.matchScreen
+    })
+  ];
 
   app.use(
     '/ai',
@@ -329,6 +339,7 @@ function createApp(options = {}) {
       systemPrompt: () => rosAiAssistant.aiRulesService.resolveSystemPrompt('SIFRANTI', SIFRANTI_AI_SYSTEM_PROMPT),
       transcribeContextPrompt: SIFRANTI_TRANSCRIBE_PROMPT,
       formatScreenContext: formatSifrantiScreenContext,
+      tutorialDocsDirs: sifrantiTutorialDocsDirs,
       getTools: () => sifrantiAiTools,
       authorizeTool: authorizeSifrantiTool,
       requireAuth: authMiddleware.requireAuth,
@@ -339,7 +350,15 @@ function createApp(options = {}) {
           level: 1
         }).catch(() => {});
       },
-      logTurn: logSifrantiAiTurn
+      logTurn: logSifrantiAiTurn,
+      enableDecisionRouter: true,
+      decisionIntents: {
+        sifranti_search: 'Iskanje, filtriranje in pregled zapisov v šifrantih (partnerji, artikli, pošte, konti)',
+        sifranti_edit: 'Dodajanje, urejanje, preverjanje duplikatov ali nastavitev atributov šifrantov',
+        nivo4_manage: 'Upravljanje artiklov NIVO4/NIVO4A, cenikov, normativov, EM in razvrščanja v NIVO1-NIVO3',
+        help_tutorial: 'Navodila za uporabo aplikacije ROS Šifranti, filtrov ali poslovnih pravil',
+        out_of_scope: 'Nepovezana tema ali poskus zlorabe izven aplikacije ROS Šifranti'
+      }
     })
   );
 
@@ -423,6 +442,7 @@ function createApp(options = {}) {
       basePath: '/admin/ai-pravila',
       systemPrompt: SIFRANTI_AI_SYSTEM_PROMPT,
       wizardConfig: sifrantiWizardConfig,
+      tutorialDocsDirs: sifrantiTutorialDocsDirs,
       getTools: () => sifrantiAiTools,
       extraApps: [
         {
@@ -430,11 +450,16 @@ function createApp(options = {}) {
           appTitle: 'ROS Kasa (Mobilna blagajna)',
           systemPrompt: ROSKASA_AI_SYSTEM_PROMPT,
           wizardConfig: rosKasaWizardConfig,
+          tutorialDocsDirs: roskasaTutorialDocsDirs,
           getTools: () => []
         }
       ]
     })
   );
+
+  // Gemini Decisions API (human-in-the-loop detekcija duplikatov in predlog NIVO1-3)
+  const { createAiDecisionsRoutes } = require('./routes/aiDecisionsRoutes');
+  app.use('/api/ai-decisions', authMiddleware.requireAuth, createAiDecisionsRoutes());
 
   // 404
   app.use((req, res) => {

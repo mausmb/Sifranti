@@ -3,7 +3,7 @@
 Centralna spletna aplikacija za enotno urejanje vseh šifrantov ROS aplikacij (Naročila, Fakture, CRM, Splošni šifranti) ter kompleksnih šifrantnih modulov na enem mestu.
 
 - **Privzeta vrata:** `3030` (`http://localhost:3030`, v Dockerju `ros-sifranti` / `sifranti.*`)
-- **Git repozitorij:** `https://github.com/mausmb/Sifranti`
+- **Git repozitorij:** `https://github.com/ros-d-o-o/Sifranti`
 - **Skupne knjižnice:** `@ros/core`, `@ros/skupni`, `@ros/ui-assets` (`C:\GeminiCli\ros-node-shared`)
 - **Tehnični povzetek za nadaljevanje in nadgradnje:** [`TEHNICNI_POVZETEK_IN_NADALJEVANJE.md`](./TEHNICNI_POVZETEK_IN_NADALJEVANJE.md)
 
@@ -41,5 +41,5 @@ npm test
 ```
 
 ## Git skripte
-- `git_commit.bat` — commit & push na `https://github.com/mausmb/Sifranti.git` (izključi `node_modules`, `config/config.json`, `sessions`, `.env`).
+- `git_commit.bat` — commit & push na `https://github.com/ros-d-o-o/Sifranti.git` (izključi `node_modules`, `config/config.json`, `sessions`, `.env`).
 - `git_pull.bat` — prenos zadnjih sprememb z GitHuba.

@@ -7,7 +7,7 @@ git config --global credential.helper manager >nul 2>&1
 chcp 65001 >nul
 title ROS Sifranti - Git Pull
 
-set "REPO_URL=https://github.com/mausmb/Sifranti.git"
+set "REPO_URL=https://github.com/ros-d-o-o/Sifranti.git"
 set "BRANCH=main"
 
 echo ========================================================
